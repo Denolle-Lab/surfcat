@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "surfcat"
+version = "0.0.1"
+description = "25-year catalog of seismic surface events in the Pacific Northwest"
+requires-python = ">=3.10"
+dependencies = ["numpy", "pandas", "obspy", "seisbench", "pyyaml"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

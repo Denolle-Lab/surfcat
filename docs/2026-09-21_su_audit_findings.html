@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Twelve Findings Before Training</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@600&display=swap">
+<style>
+  :root{
+    --ground:#F3F6F8; --surface:#FFFFFF; --sunk:#E9EEF2; --raise:#FBFCFD;
+    --ink:#101D27; --muted:#546575; --faint:#8395A4;
+    --rule:#D9E1E8; --rule-strong:#BECCD7;
+    --accent:#1F6F8B; --accent-soft:rgba(31,111,139,.12);
+    --block:#B42318; --block-soft:rgba(180,35,24,.10);
+    --high:#B54708; --high-soft:rgba(181,71,8,.10);
+    --ok:#2B7A3D; --ok-soft:rgba(43,122,61,.11);
+    --shadow:0 1px 2px rgba(16,29,39,.05), 0 10px 26px -14px rgba(16,29,39,.22);
+    --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    --sans:"IBM Plex Sans",system-ui,-apple-system,Segoe UI,sans-serif;
+    --serif:"IBM Plex Serif",Georgia,"Times New Roman",serif;
+  }
+  @media (prefers-color-scheme:dark){
+    :root:not([data-theme="light"]){
+      --ground:#0F161C; --surface:#18232D; --sunk:#131D25; --raise:#1D2A35;
+      --ink:#E4EBF1; --muted:#9AAABA; --faint:#6D8090;
+      --rule:#26343F; --rule-strong:#3A4C5A;
+      --accent:#4FB3CE; --accent-soft:rgba(79,179,206,.14);
+      --block:#FF8A80; --block-soft:rgba(255,138,128,.13);
+      --high:#F6A96B; --high-soft:rgba(246,169,107,.13);
+      --ok:#6FCF84; --ok-soft:rgba(111,207,132,.13);
+      --shadow:0 1px 2px rgba(0,0,0,.45), 0 12px 30px -16px rgba(0,0,0,.8);
+    }
+  }
+  :root[data-theme="dark"]{
+    --ground:#0F161C; --surface:#18232D; --sunk:#131D25; --raise:#1D2A35;
+    --ink:#E4EBF1; --muted:#9AAABA; --faint:#6D8090;
+    --rule:#26343F; --rule-strong:#3A4C5A;
+    --accent:#4FB3CE; --accent-soft:rgba(79,179,206,.14);
+    --block:#FF8A80; --block-soft:rgba(255,138,128,.13);
+    --high:#F6A96B; --high-soft:rgba(246,169,107,.13);
+    --ok:#6FCF84; --ok-soft:rgba(111,207,132,.13);
+    --shadow:0 1px 2px rgba(0,0,0,.45), 0 12px 30px -16px rgba(0,0,0,.8);
+  }
+
+  *{box-sizing:border-box}
+  body{
+    background:var(--ground); color:var(--ink); font-family:var(--sans);
+    font-size:15.5px; line-height:1.6; margin:0;
+    padding-inline:20px; padding-block:0; -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1000px; margin:0 auto; padding-block:42px 72px}
+  p{margin:0 0 14px; max-width:68ch}
+  a{color:var(--accent)}
+  code{font-family:var(--mono); font-size:.86em; background:var(--sunk);
+    padding:.1em .36em; border-radius:3px; border:1px solid var(--rule); white-space:nowrap}
+
+  /* ---------- header ---------- */
+  .eyebrow{font-family:var(--mono); font-size:11px; font-weight:500;
+    letter-spacing:.15em; text-transform:uppercase; color:var(--accent); margin:0 0 12px}
+  h1{font-family:var(--serif); font-weight:600; font-size:clamp(28px,5vw,42px);
+    line-height:1.12; letter-spacing:-.015em; margin:0 0 16px; text-wrap:balance}
+  .lede{font-size:18px; color:var(--muted); max-width:62ch; margin-bottom:26px}
+  blockquote.decision{
+    margin:0 0 30px; padding:16px 20px; border-left:3px solid var(--accent);
+    background:var(--accent-soft); border-radius:0 8px 8px 0; font-size:15.5px;
+  }
+  blockquote.decision p{margin:0; max-width:none}
+  blockquote.decision p + p{margin-top:10px}
+
+  /* ---------- summary strip ---------- */
+  .strip{display:grid; grid-template-columns:repeat(auto-fit,minmax(118px,1fr));
+    gap:1px; background:var(--rule); border:1px solid var(--rule);
+    border-radius:10px; overflow:hidden; margin-bottom:12px}
+  .strip div{background:var(--surface); padding:13px 15px}
+  .strip dt{font-family:var(--mono); font-size:10px; font-weight:500; letter-spacing:.1em;
+    text-transform:uppercase; color:var(--faint); margin-bottom:5px}
+  .strip dd{font-family:var(--mono); font-size:22px; font-weight:600; margin:0;
+    font-variant-numeric:tabular-nums; letter-spacing:-.02em}
+  .strip dd small{font-size:11.5px; font-weight:400; color:var(--muted); letter-spacing:0}
+  .c-block{color:var(--block)} .c-high{color:var(--high)} .c-ok{color:var(--ok)}
+  .env{font-family:var(--mono); font-size:11.5px; color:var(--faint); margin:0 0 34px}
+
+  /* ---------- toolbar ---------- */
+  .toolbar{
+    position:sticky; top:env(safe-area-inset-top,0px); z-index:5;
+    background:var(--ground); padding-block:12px; margin-bottom:6px;
+    border-bottom:1px solid var(--rule);
+    display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center;
+  }
+  .chips{display:flex; flex-wrap:wrap; gap:6px}
+  .chip{
+    font-family:var(--mono); font-size:11.5px; font-weight:500; letter-spacing:.03em;
+    padding:6px 11px; border:1px solid var(--rule-strong); border-radius:20px;
+    background:var(--surface); color:var(--muted); cursor:pointer; white-space:nowrap;
+  }
+  .chip:hover{border-color:var(--accent); color:var(--accent)}
+  .chip[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:var(--surface)}
+  .chip.sev-block[aria-pressed="true"]{background:var(--block); border-color:var(--block)}
+  .chip.sev-high[aria-pressed="true"]{background:var(--high); border-color:var(--high)}
+  .spacer{flex:1 1 auto}
+  .linkbtn{
+    font-family:var(--mono); font-size:11.5px; padding:6px 10px; border:0;
+    background:transparent; color:var(--accent); cursor:pointer; text-decoration:underline;
+    text-underline-offset:3px;
+  }
+  input[type=search]{
+    font-family:var(--sans); font-size:13.5px; padding:7px 11px; min-width:0; flex:0 1 200px;
+    border:1px solid var(--rule-strong); border-radius:7px;
+    background:var(--surface); color:var(--ink);
+  }
+  .chip:focus-visible, .linkbtn:focus-visible, input:focus-visible, summary:focus-visible{
+    outline:2px solid var(--accent); outline-offset:2px;
+  }
+  .count{font-family:var(--mono); font-size:11.5px; color:var(--faint)}
+
+  /* ---------- findings ---------- */
+  .group-head{
+    font-family:var(--mono); font-size:11.5px; font-weight:600; letter-spacing:.11em;
+    text-transform:uppercase; color:var(--muted); margin:30px 0 12px;
+    padding-bottom:8px; border-bottom:1px solid var(--rule);
+  }
+  .group-head span{color:var(--faint); font-weight:400; letter-spacing:.03em; text-transform:none}
+
+  .card{
+    background:var(--surface); border:1px solid var(--rule); border-left:3px solid var(--rule-strong);
+    border-radius:8px; box-shadow:var(--shadow); margin-bottom:10px; overflow:hidden;
+  }
+  .card.block{border-left-color:var(--block)}
+  .card.high{border-left-color:var(--high)}
+  .card > summary{
+    list-style:none; cursor:pointer; padding:15px 18px; display:block;
+  }
+  .card > summary::-webkit-details-marker{display:none}
+  .sum-top{display:flex; flex-wrap:wrap; align-items:center; gap:9px; margin-bottom:7px}
+  .sid{font-family:var(--mono); font-size:13px; font-weight:600; letter-spacing:.04em}
+  .card.block .sid{color:var(--block)} .card.high .sid{color:var(--high)}
+  .pill{
+    font-family:var(--mono); font-size:9.5px; font-weight:600; letter-spacing:.11em;
+    text-transform:uppercase; padding:3px 8px; border-radius:4px;
+  }
+  .pill.block{background:var(--block-soft); color:var(--block)}
+  .pill.high{background:var(--high-soft); color:var(--high)}
+  .tags{display:flex; flex-wrap:wrap; gap:5px; margin-left:auto}
+  .tag{
+    font-family:var(--mono); font-size:10px; padding:3px 7px; border-radius:4px;
+    background:var(--sunk); color:var(--muted); border:1px solid var(--rule); white-space:nowrap;
+  }
+  .stitle{font-weight:600; font-size:16px; line-height:1.35; margin:0 0 4px; text-wrap:balance}
+  .sclaim{color:var(--muted); font-size:14.5px; margin:0; max-width:74ch}
+  .chev{font-family:var(--mono); font-size:11px; color:var(--faint); margin-top:8px; display:block}
+  details[open] .chev{color:var(--accent)}
+  .card > summary:hover .stitle{color:var(--accent)}
+
+  .body{padding:0 18px 18px; border-top:1px solid var(--rule); margin-top:2px}
+  .body h4{
+    font-family:var(--mono); font-size:10.5px; font-weight:600; letter-spacing:.11em;
+    text-transform:uppercase; color:var(--faint); margin:18px 0 9px;
+  }
+  .body p{font-size:14.5px; margin-bottom:11px}
+  .ev{display:grid; gap:1px; background:var(--rule); border:1px solid var(--rule);
+    border-radius:7px; overflow:hidden}
+  .ev div{background:var(--raise); padding:9px 12px; display:flex; flex-wrap:wrap;
+    gap:4px 14px; align-items:baseline; justify-content:space-between}
+  .ev dt{font-size:13px; color:var(--muted); margin:0; flex:1 1 200px}
+  .ev dd{font-family:var(--mono); font-size:13px; font-weight:600; margin:0;
+    font-variant-numeric:tabular-nums; text-align:right}
+  .change{
+    background:var(--ok-soft); border:1px solid var(--ok); border-radius:7px;
+    padding:12px 14px; font-size:14.5px; line-height:1.55;
+  }
+  .change p:last-child{margin-bottom:0}
+  .fig{margin:14px 0 0; padding:12px; background:var(--sunk);
+    border:1px solid var(--rule); border-radius:7px; overflow-x:auto}
+  .fig svg{display:block; max-width:100%; height:auto; margin:0 auto}
+  .quote{font-size:14px; color:var(--muted); font-style:italic; border-left:2px solid var(--rule-strong);
+    padding-left:12px; margin:11px 0}
+
+  .empty{padding:36px 0; text-align:center; color:var(--faint); font-family:var(--mono); font-size:13px}
+
+  footer{margin-top:52px; padding-top:22px; border-top:1px solid var(--rule)}
+  footer p{font-family:var(--mono); font-size:11.5px; color:var(--faint); max-width:none}
+
+  @media (max-width:620px){
+    .wrap{padding-block:30px 56px}
+    .tags{margin-left:0; width:100%}
+    .toolbar{position:static}
+    .ev dd{text-align:left}
+  }
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+
+  <p class="eyebrow">Surface-event picker · audit 2026-09-10</p>
+  <h1>Twelve findings between here and a trained model</h1>
+  <p class="lede">Everything the SUNet audit says must change before the first optimiser step —
+  what the evidence actually was, and which SU task owns the repair.</p>
+
+  <blockquote class="decision">
+    <p>“Pursue a separate surface-onset project and model, sharing repaired data and evaluation
+    contracts with the earthquake project. The proposal contains useful source inventories and
+    realistic confusers, but it is <b>not ready for training</b>.”</p>
+    <p>“Keep the first deliverable narrow: retrospective, station-level first-arrival candidates for
+    specified surface processes. A broad <code>su</code> label is not ground truth for all
+    landslides, lahars and avalanches.”</p>
+  </blockquote>
+
+  <dl class="strip">
+    <div><dt>Findings</dt><dd id="s-total">12</dd></div>
+    <div><dt>Blocking</dt><dd class="c-block">7</dd></div>
+    <div><dt>High</dt><dd class="c-high">5</dd></div>
+    <div><dt>Resolved</dt><dd class="c-ok">0<small> / 12</small></dd></div>
+    <div><dt>Models trained</dt><dd>0</dd></div>
+  </dl>
+  <p class="env">probe environment · python 3.11.13 · torch 2.7.1 · seisbench 0.9.1.dev16+g3667d44 · obspy 1.4.2 · numpy 1.26.4</p>
+
+  <div class="toolbar">
+    <div class="chips" id="sevchips" role="group" aria-label="Filter by severity">
+      <button type="button" class="chip" data-sev="all" aria-pressed="true">All</button>
+      <button type="button" class="chip sev-block" data-sev="block" aria-pressed="false">Blocking</button>
+      <button type="button" class="chip sev-high" data-sev="high" aria-pressed="false">High</button>
+    </div>
+    <div class="chips" id="viewchips" role="group" aria-label="Grouping">
+      <button type="button" class="chip" data-view="seq" aria-pressed="true">In order</button>
+      <button type="button" class="chip" data-view="task" aria-pressed="false">By SU task</button>
+    </div>
+    <input type="search" id="q" placeholder="Search findings…" aria-label="Search findings">
+    <span class="spacer"></span>
+    <button type="button" class="linkbtn" id="expand">Expand all</button>
+    <span class="count" id="count">12 shown</span>
+  </div>
+
+  <div id="list"></div>
+
+  <footer>
+    <p>Source · <code>docs/2026-09-10_surface_event_picker_audit.md</code> on branch
+    <code>audit/2026-09-10-surface-picker</code> · probes and hashes in
+    <code>docs/surface_audit_2026-09-10/</code> · issues #53–#61</p>
+    <p>Counts marked “measured here” were recomputed on this machine from
+    <code>surface_events/data/events/su_picks.txt</code> and
+    <code>PNW_Seismic_Event_Classification/results/exotic_metadata.csv</code>; the rest are the audit's own
+    probe results.</p>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  var SVG_NEG =
+    '<svg viewBox="0 0 640 132" role="img" aria-label="Catalogue silence split into three buckets: reviewed negative, unreviewed background, and uncertain event-bearing, instead of being collapsed into one negative class.">'+
+    '<text x="0" y="13" font-family="IBM Plex Mono,monospace" font-size="10.5" fill="currentColor" opacity=".6">PROPOSED</text>'+
+    '<rect x="0" y="22" width="300" height="26" fill="var(--block-soft)" stroke="var(--block)" stroke-width="1.3" rx="3"/>'+
+    '<text x="150" y="39" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-size="11" fill="currentColor">not in catalogue = negative</text>'+
+    '<text x="0" y="76" font-family="IBM Plex Mono,monospace" font-size="10.5" fill="currentColor" opacity=".6">REQUIRED</text>'+
+    '<rect x="0" y="85" width="196" height="26" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.3" rx="3"/>'+
+    '<text x="98" y="102" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-size="10.5" fill="currentColor">reviewed negative</text>'+
+    '<rect x="206" y="85" width="196" height="26" fill="none" stroke="currentColor" stroke-opacity=".4" stroke-dasharray="3 3" rx="3"/>'+
+    '<text x="304" y="102" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-size="10.5" fill="currentColor" opacity=".75">unreviewed background</text>'+
+    '<rect x="412" y="85" width="196" height="26" fill="var(--high-soft)" stroke="var(--high)" stroke-width="1.3" rx="3"/>'+
+    '<text x="510" y="102" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-size="10.5" fill="currentColor">uncertain / ignored</text>'+
+    '<text x="0" y="128" font-family="IBM Plex Sans,sans-serif" font-size="11.5" fill="currentColor" opacity=".62">only the first bucket may denominate a false-positive rate</text>'+
+    '</svg>';
+
+  var SVG_CROP =
+    '<svg viewBox="0 0 640 108" role="img" aria-label="A 120 second crop slid across a 180 second record with the onset at 70 seconds: the leftmost and rightmost positions both contain the onset, so reachable onset positions span only 10 to 70 seconds.">'+
+    '<rect x="0" y="16" width="440" height="20" fill="none" stroke="currentColor" stroke-opacity=".35" rx="2"/>'+
+    '<line x1="171" y1="10" x2="171" y2="42" stroke="var(--block)" stroke-width="2.2"/>'+
+    '<text x="178" y="14" font-family="IBM Plex Mono,monospace" font-size="10" fill="var(--block)">onset 70 s</text>'+
+    '<text x="446" y="30" font-family="IBM Plex Mono,monospace" font-size="10" fill="currentColor" opacity=".55">record 180 s</text>'+
+    '<rect x="0" y="48" width="293" height="16" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.2" rx="2"/>'+
+    '<line x1="171" y1="48" x2="171" y2="64" stroke="var(--block)" stroke-width="2"/>'+
+    '<text x="300" y="60" font-family="IBM Plex Mono,monospace" font-size="10" fill="currentColor" opacity=".6">start 0 s</text>'+
+    '<rect x="147" y="70" width="293" height="16" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.2" rx="2"/>'+
+    '<line x1="171" y1="70" x2="171" y2="86" stroke="var(--block)" stroke-width="2"/>'+
+    '<text x="446" y="82" font-family="IBM Plex Mono,monospace" font-size="10" fill="currentColor" opacity=".6">start 60 s</text>'+
+    '<text x="0" y="103" font-family="IBM Plex Sans,sans-serif" font-size="11.5" fill="currentColor" opacity=".62">3,001 possible starts · 0 without the onset · reachable positions 10–70 s of 0–120</text>'+
+    '</svg>';
+
+  var SVG_MASS =
+    '<svg viewBox="0 0 640 104" role="img" aria-label="Target probability mass: the declared distribution sums to 1, but N equals 1 minus max of U and P reaches 1.9668 for two onsets half a second apart; normalising by the sum restores 1.">'+
+    '<text x="0" y="13" font-family="IBM Plex Mono,monospace" font-size="10.5" fill="currentColor" opacity=".6">TOTAL PROBABILITY MASS PER TIME STEP</text>'+
+    '<line x1="0" y1="78" x2="600" y2="78" stroke="currentColor" stroke-opacity=".3"/>'+
+    '<line x1="300" y1="24" x2="300" y2="84" stroke="currentColor" stroke-opacity=".45" stroke-dasharray="4 3"/>'+
+    '<text x="300" y="98" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-size="10" fill="currentColor" opacity=".6">1.0 declared</text>'+
+    '<rect x="0" y="30" width="590" height="18" fill="var(--block-soft)" stroke="var(--block)" stroke-width="1.3" rx="2"/>'+
+    '<text x="8" y="43" font-family="IBM Plex Mono,monospace" font-size="11" fill="currentColor">N = 1 − max(U,P)</text>'+
+    '<text x="582" y="43" text-anchor="end" font-family="IBM Plex Mono,monospace" font-size="11" fill="var(--block)" font-weight="600">1.9668</text>'+
+    '<rect x="0" y="54" width="300" height="18" fill="var(--ok-soft)" stroke="var(--ok)" stroke-width="1.3" rx="2"/>'+
+    '<text x="8" y="67" font-family="IBM Plex Mono,monospace" font-size="11" fill="currentColor">normalised by the sum</text>'+
+    '<text x="292" y="67" text-anchor="end" font-family="IBM Plex Mono,monospace" font-size="11" fill="var(--ok)" font-weight="600">1.0000</text>'+
+    '</svg>';
+
+  var SVG_SINGLE =
+    '<svg viewBox="0 0 640 82" role="img" aria-label="Of 12,129 exported surface events, 9,380 have only a single pick, which is 77 percent; only 2,749 have two or more picks.">'+
+    '<text x="0" y="13" font-family="IBM Plex Mono,monospace" font-size="10.5" fill="currentColor" opacity=".6">EXPORTED EVENTS BY PICK COUNT · n = 12,129</text>'+
+    '<rect x="0" y="22" width="600" height="24" fill="none" stroke="currentColor" stroke-opacity=".3" rx="2"/>'+
+    '<rect x="0" y="22" width="464" height="24" fill="var(--high-soft)" stroke="var(--high)" stroke-width="1.3" rx="2"/>'+
+    '<text x="232" y="39" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-size="11" fill="currentColor">9,380 single-pick · 77.3%</text>'+
+    '<text x="532" y="39" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-size="11" fill="currentColor" opacity=".7">2,749</text>'+
+    '<text x="0" y="68" font-family="IBM Plex Sans,sans-serif" font-size="11.5" fill="currentColor" opacity=".62">a three-station association rule cannot be validated on a corpus shaped like this</text>'+
+    '</svg>';
+
+  var SVG_DEDUP =
+    '<svg viewBox="0 0 640 96" role="img" aria-label="The curated subset is almost entirely contained in the raw export: 5,420 of its 5,425 events also appear in the raw export, so the union is 12,134 events, not the sum of the two.">'+
+    '<rect x="0" y="20" width="470" height="30" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.3" rx="3"/>'+
+    '<text x="12" y="39" font-family="IBM Plex Mono,monospace" font-size="11" fill="currentColor">raw export · 12,129 events</text>'+
+    '<rect x="288" y="20" width="182" height="30" fill="var(--high-soft)" stroke="var(--high)" stroke-width="1.3" rx="3"/>'+
+    '<text x="379" y="39" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-size="10.5" fill="currentColor">shared 5,420</text>'+
+    '<rect x="288" y="56" width="196" height="24" fill="none" stroke="var(--high)" stroke-width="1.3" stroke-dasharray="3 3" rx="3"/>'+
+    '<text x="386" y="72" text-anchor="middle" font-family="IBM Plex Mono,monospace" font-size="10.5" fill="currentColor" opacity=".8">curated · 5,425</text>'+
+    '<text x="496" y="39" font-family="IBM Plex Mono,monospace" font-size="11" fill="var(--ok)" font-weight="600">union 12,134</text>'+
+    '<text x="496" y="55" font-family="IBM Plex Mono,monospace" font-size="10" fill="currentColor" opacity=".55">not 17,554</text>'+
+    '</svg>';
+
+  var F = [
+    { id:"S01", sev:"block", tasks:["SU-01 · #54"],
+      title:"The task label is broader than the proposed product",
+      claim:"The PNW su class is an analyst filing category dominated by glacier sources, not a ground-verified mass-movement catalogue.",
+      body:"The original dataset describes incomplete analyst attention, sparse station picks, missing source locations and origin times. Source identity, station first arrival, source initiation and flow-front passage are four different annotations being carried by one label.",
+      ev:[["S picks in the export","944 · 4.35% of picks"],["Traces with an S entry","624 / 8,912 ≈ 7%"],
+          ["Observer catalogue rows","133 Rainier / 59 St. Helens / 18 Hood"],
+          ["Rows with both start and end","130 — Rainier only"]],
+      change:"Add a taxonomy and evidence tier per event; map uncertain su subtypes to an explicit unknown category and keep station uncertainty separate. Observer start/end times are not station waveform masks without a station/time join. Dropping the S output is a reasonable scope choice — but sparse annotation is not proof of absent physics." },
+
+    { id:"S02", sev:"block", tasks:["SU-02 · #55","SU-06 · #59"],
+      title:"Absent catalogue entries become false negatives",
+      claim:"Declaring whole earthquake days negative, and every unmatched candidate a negative, suppresses real uncatalogued surface events.",
+      body:"Catalogue absence cannot verify noise when the target exotic catalogue is not fully represented in ComCat — earthquake-triggered failures are exactly the case that gets erased. This follows from catalogue limitations, not from any observed SUNet error rate.",
+      ev:[["Raw export events","12,129 · measured here"],["Pre-2002 events","4,450 · likely unretrievable"]],
+      svg:SVG_NEG,
+      change:"Separate reviewed negatives from unreviewed background. Independently review mined candidates, keep an ambiguous class or ignored interval, and use audited background hours for false-positive denominators. A later contamination-aware objective may admit unreviewed data with a measured bound and sensitivity checks — it cannot certify those samples as truth." },
+
+    { id:"S03", sev:"block", tasks:["SU-01 · #54","SU-04 · #57"],
+      title:"Development and acceptance roles contradict themselves",
+      claim:"Development is excluded from mining in one section and fed back into the next training arm in another; a failed acceptance run is described as leaving the suite unread.",
+      body:"Once development errors steer training, that set no longer measures unseen generalisation. ESEC can duplicate SED training events or Alaska/GeoNet development events, and the optional classifier carries its own exposure history.",
+      ev:[["Roles needed","train · mining · regression · development · calibration · acceptance"],["Existing QuakeXNet Alaska results","development evidence, not a blind panel"]],
+      change:"Version a joint event-family and station-day registry with all six roles. Check aliases, space/time overlap, raw/curated duplicates, noise donors, transferred weights and classifier exposure. Freeze eligibility independently of model scores; an acceptance failure retires the panel from blind status. Metadata QA is allowed and logged separately from scoring." },
+
+    { id:"S04", sev:"block", tasks:["SU-02 · #55","SU-03 · #56"],
+      title:"The crop recipe cannot deliver what it promises",
+      claim:"Every valid 120 s crop of a 180 s record with the onset at 70 s contains that onset — there is no onset-free window to draw.",
+      body:"Valid crops start between 0 and 60 s, so the onset lands between 10 and 70 s in all of them. A random-third selection is not a tail-third selection, and the published sampling rule explicitly permits picks in its random windows.",
+      ev:[["Starts enumerated at 50 Hz","3,001"],["Onset-free crops found","0"],["Reachable onset positions","10 – 70 s of 0 – 120"],
+          ["Traces pinned at sample 7000","8,804 / 8,912 · 98.8% · measured here"]],
+      svg:SVG_CROP,
+      change:"Obtain continuous data long enough for genuinely random onset positions and reviewed coda-only windows. Where unavailable, declare the restricted offset range and carry validity masks. Do not manufacture an onset-free tail by forgetting a label or silently wrapping a trace. Apply rate, stretch and crop transforms to every annotation in absolute UTC." },
+
+    { id:"S05", sev:"block", tasks:["SU-03 · #56","SU-08 · #61"],
+      title:"The proposed export fails in the installed environment",
+      claim:"save() followed by the same class's load() raises a TypeError in the installed SeisBench — the candidate model cannot round-trip at all.",
+      body:"Inherited export writes constructor arguments that VariableLengthPhaseNet forwards incompatibly. This is an installed-version finding, not a claim about every SeisBench release.",
+      ev:[["Parameters","268,443"],["Output shape","[1, 3, 6000]"],["Round trip succeeds","false"],
+          ["Error","TypeError: unexpected keyword 'norm_amp_per_comp'"],["QuakeScope thresholds set","P and S only"]],
+      change:"Pin and correct the serialization contract before any pilot. Test numeric output equality after CPU save/load and offline container loading, using the actual model class's cache namespace rather than phasenet/ by default. A U_threshold edit alone does not implement surface-event association or certify the production output and resume contracts." },
+
+    { id:"S06", sev:"block", tasks:["SU-03 · #56","shared #34"],
+      title:"The preprocessing contract is incomplete",
+      claim:"The installed model defaults to peak normalisation, not standard deviation, and its resampler silently attenuates the passband on non-integer routes.",
+      body:"The resampler low-passes and decimates for integer downsampling but calls ObsPy FFT resampling otherwise, which applies a Hann window even with no_filter=True. These are controlled long-sinusoid measurements of implementation behaviour, not broadband performance measurements.",
+      ev:[["Default normalisation","peak · axis [-1]"],["40 → 50 Hz at 10 Hz","−6.02 dB"],["40 → 50 Hz at 18 Hz","−32.23 dB"],
+          ["100 → 25 Hz at 12 Hz","−4.59 dB"],["100 → 25 Hz at 15 Hz","−15.91 dB · folds to 10 Hz"]],
+      change:"Pin stored rate and instrument rate separately, plus units, channel order, validity masks, response epoch, filter order/corners/phase, resampling method, normalisation axis and inference overlap. Validate every supported native-to-model route including non-integer and upsampling paths, impulses and gaps. Reuse requires the #34A/#34C repairs — the claim that the current loaders are reusable unchanged must be removed." },
+
+    { id:"S07", sev:"high", tasks:["SU-06 · #59"],
+      title:"Window length, receptive field and bandwidth are conflated",
+      claim:"Changing in_samples adds no layers; the measured convolutional support is 66.62 s, so a 120 s window is not evidence the model uses 120 s of context.",
+      body:"The 4 s effective-receptive-field figure comes from an archived 2022 paper PDF and is not a measured constant for this implementation. The probe's support figure excludes normalisation and uses artificial positive weights — it measures structural support, not learned context.",
+      ev:[["Structural support","3,331 samples"],["At 50 Hz","66.62 s"],["Window under discussion","120 s · 6,000 samples"]],
+      change:"Retain 50 Hz / 120 s as a candidate, then compare rate at fixed duration against context at fixed rate, with bandwidth-matched controls and measured throughput. Changing rate and duration together confounds the experiment. Upsampling cannot recover missing instrument bandwidth. Measure useful context by perturbing development examples after training." },
+
+    { id:"S08", sev:"block", tasks:["SU-03 · #56"],
+      title:"Overlapping labels and the event-mask loss are underspecified",
+      claim:"N = 1 − max(U,P) yields total target mass 1 + min(U,P); two onsets half a second apart measured 1.9668, not 1.",
+      body:"That is not the declared categorical distribution. Separately, output_activation=\"sigmoid\" switches all channels rather than adding a mask head, and missing earthquake P annotations, gaps over an onset and uncertain intervals all still need a loss-validity policy.",
+      ev:[["Maximum measured mass","1.9667648"],["After normalising by the sum","error 1.1e-16"],["Coincident UPN target","[0.5, 0.5, 0.0]"]],
+      svg:SVG_MASS,
+      change:"Make UN the minimal feasibility baseline and UPN a controlled arm. For the first UPN arm take n = max(0, 1−u−p), normalise all three raw targets by their sum, and use masked soft-label cross-entropy on logits. Clipping N alone does not repair the distribution. A duration head is separate masked supervision, added only once station-level end labels exist." },
+
+    { id:"S09", sev:"high", tasks:["SU-02 · #55"],
+      title:"Timestamp precision is mistaken for uncertainty",
+      claim:"No displayed fractional seconds proves export precision, not source-database precision — and known one-second rounding implies σ = 0.289 s, not a mandatory σ ≥ 1 s.",
+      body:"The meaning and direction of the quality field must be documented before it is used as a confidence weight. A multi-station move-out residual mixes source position, source motion, phase identity, propagation and pick error, so apparent interstation speed above 6 km/s is not a valid automatic veto.",
+      ev:[["Picks / events","21,721 / 12,129"],["Single-pick events","9,380"],["Rows with fractional seconds","0"],
+          ["Quantisation-only σ","0.2887 s"],["Picks with quality = 0","769"]],
+      change:"Re-pick a stratified, blinded subset and record interval uncertainty. Confirm timestamp formatting and quality semantics with the data owner or schema. Use separate uncertainty policies for U and earthquake P. Review outliers rather than deleting uncertain but physically interesting events with a global velocity cut — pseudo-label disagreement is a review queue, not an error certificate." },
+
+    { id:"S10", sev:"high", tasks:["SU-04 · #57"],
+      title:"Continuous metrics need reviewed denominators and grouped uncertainty",
+      claim:"The existing bootstrap resamples individual values rather than event families or station-days, and “one false pick per station-day” has no defined denominator.",
+      body:"False picks per earthquake also vary with catalogue completeness, and a two-proportion test against random windows measures neither field precision nor correlated detections. A thousand false station picks are not a thousand independent events.",
+      ev:[["Current bootstrap unit","individual values"],["Required unit","paired event-family / station-day blocks"],
+          ["Zero reviewed false alarms in T days","≈95% Poisson upper rate 3/T"]],
+      change:"Use the repaired #35 extraction and matching rules, calibrate thresholds on separate days (#38), then freeze them for comparison. Report reviewed false alarms and unreviewed candidates separately, per 24 valid hours and per noise regime. Calibrate every baseline comparably — a fixed QuakeXNet threshold of 0.5 is not a matched operating point." },
+
+    { id:"S11", sev:"high", tasks:["SU-07 · #60"],
+      title:"Association is treated as a guaranteed filter",
+      claim:"Most exported events carry a single pick, so a three-station requirement cannot be validated without new waveform QA.",
+      body:"A 30 s tolerance over a 50 km aperture excludes some arrivals at 1 km/s, and extended, moving sources weaken a single travel-time assumption further. A reranker can only retain or reject stage-one detections; it cannot recover the ones that were missed.",
+      ev:[["Single-pick events","9,380 / 12,129 · 77.3%"],["Cited placement agreement","16–78% on 32 Alaska examples"],["Surface-class agreement","38–62%"]],
+      svg:SVG_SINGLE,
+      change:"Establish station-onset performance first, then separately report network coverage, eligible multi-station recall, all-event recall and false network events. Train the cascade on out-of-fold stage-one candidates and test complete candidate streams, including Z-only fallback and placement errors. Claim locations only after a process-appropriate propagation model and independent validation." },
+
+    { id:"S12", sev:"high", tasks:["SU-02 · #55"],
+      title:"Corpus growth and experimental scope are overstated",
+      claim:"The export overlaps the curated dataset almost completely, so adding their counts does not yield the claimed corpus.",
+      body:"Continuous PNSN archiving began in 2002, so the pre-2002 portion may require triggered archives or be unavailable. A station-nearest-volcano tag is a receiving-station proxy, not an event location, and a flat 50-to-100% learning curve with three seeds does not establish that the model is not data-limited.",
+      ev:[["Curated events","5,425 · measured here"],["Also present in the raw export","5,420 · 99.9%"],
+          ["True union","12,134 — not 17,554"],["Pre-2002 picks","7,880"]],
+      svg:SVG_DEDUP,
+      change:"Deduplicate and census retrievable waveform hours, unique event families, actual components, process confirmation and native bandwidth before any claim about corpus size. Distinguish extra examples from extra mechanisms and regions." }
+  ];
+
+  var TASK_ORDER = ["SU-01 · #54","SU-02 · #55","SU-03 · #56","SU-04 · #57","SU-06 · #59","SU-07 · #60","SU-08 · #61","shared #34"];
+  var TASK_NAME = {
+    "SU-01 · #54":"Taxonomy, suite roles and exclusion registry",
+    "SU-02 · #55":"Census, review and the bounded pilot corpus",
+    "SU-03 · #56":"Preprocessing, windowing, labels and export contracts",
+    "SU-04 · #57":"Continuous baselines, calibration and acceptance protocol",
+    "SU-06 · #59":"Source transfer and controlled generalization",
+    "SU-07 · #60":"Optional cascade and network association",
+    "SU-08 · #61":"Sealed acceptance and the delivered artifact",
+    "shared #34":"Shared earthquake alignment and model contract"
+  };
+
+  var sev = "all", view = "seq", q = "", allOpen = false;
+  var list = document.getElementById("list");
+
+  function esc(s){
+    return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  }
+  function matches(f){
+    if(sev !== "all" && f.sev !== sev) return false;
+    if(!q) return true;
+    var hay = (f.id+" "+f.title+" "+f.claim+" "+f.body+" "+f.change+" "+f.tasks.join(" ")+" "+
+      f.ev.map(function(e){return e[0]+" "+e[1];}).join(" ")).toLowerCase();
+    return hay.indexOf(q) !== -1;
+  }
+  function card(f){
+    var sevLabel = f.sev === "block" ? "Blocking" : "High";
+    var h = '<details class="card '+f.sev+'"'+(allOpen ? " open" : "")+' id="c-'+f.id+'">';
+    h += '<summary>';
+    h += '<div class="sum-top"><span class="sid">'+f.id+'</span>';
+    h += '<span class="pill '+f.sev+'">'+sevLabel+'</span>';
+    h += '<span class="tags">'+f.tasks.map(function(t){return '<span class="tag">'+esc(t)+'</span>';}).join("")+'</span></div>';
+    h += '<p class="stitle">'+esc(f.title)+'</p>';
+    h += '<p class="sclaim">'+esc(f.claim)+'</p>';
+    h += '<span class="chev">evidence and required change &rsaquo;</span>';
+    h += '</summary><div class="body">';
+    h += '<h4>Why</h4><p>'+esc(f.body)+'</p>';
+    h += '<h4>Evidence</h4><dl class="ev">'+f.ev.map(function(e){
+      return '<div><dt>'+esc(e[0])+'</dt><dd>'+esc(e[1])+'</dd></div>';
+    }).join("")+'</dl>';
+    if(f.svg) h += '<div class="fig">'+f.svg+'</div>';
+    h += '<h4>Required change</h4><div class="change"><p>'+esc(f.change)+'</p></div>';
+    h += '</div></details>';
+    return h;
+  }
+
+  function render(){
+    var shown = F.filter(matches), html = "";
+    if(!shown.length){
+      html = '<p class="empty">No findings match that filter.</p>';
+    } else if(view === "seq"){
+      html = shown.map(card).join("");
+    } else {
+      TASK_ORDER.forEach(function(t){
+        var inTask = shown.filter(function(f){ return f.tasks.indexOf(t) !== -1; });
+        if(!inTask.length) return;
+        html += '<p class="group-head">'+esc(t)+' &nbsp;<span>'+esc(TASK_NAME[t])+'</span></p>';
+        html += inTask.map(card).join("");
+      });
+    }
+    list.innerHTML = html;
+    var n = shown.length;
+    document.getElementById("count").textContent = n + (n === 1 ? " shown" : " shown");
+  }
+
+  document.getElementById("sevchips").addEventListener("click", function(e){
+    var b = e.target.closest("button"); if(!b) return;
+    sev = b.dataset.sev;
+    Array.prototype.forEach.call(this.querySelectorAll("button"), function(x){
+      x.setAttribute("aria-pressed", String(x === b));
+    });
+    render();
+  });
+  document.getElementById("viewchips").addEventListener("click", function(e){
+    var b = e.target.closest("button"); if(!b) return;
+    view = b.dataset.view;
+    Array.prototype.forEach.call(this.querySelectorAll("button"), function(x){
+      x.setAttribute("aria-pressed", String(x === b));
+    });
+    render();
+  });
+  document.getElementById("q").addEventListener("input", function(){
+    q = this.value.trim().toLowerCase(); render();
+  });
+  document.getElementById("expand").addEventListener("click", function(){
+    allOpen = !allOpen;
+    this.textContent = allOpen ? "Collapse all" : "Expand all";
+    render();
+  });
+
+  render();
+})();
+</script>
+
+</body>
+</html>

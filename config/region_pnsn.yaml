@@ -1,0 +1,4 @@
+# Region and time window for the full run. See ROADMAP.md, Stage 0.
+time_window: {start: 2001-01-01, end: 2026-12-31}
+networks: [UW, CC]            # [verify] full network list
+bbox: {lon_min: null, lon_max: null, lat_min: null, lat_max: null}   # [verify]

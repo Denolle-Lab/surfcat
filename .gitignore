@@ -1,0 +1,7 @@
+data/
+*.mseed
+*.hdf5
+*.pt
+__pycache__/
+*.egg-info/
+.ipynb_checkpoints/

@@ -1,0 +1,3 @@
+# Single-volcano pilot (Phase 1). Same code as the full run.
+volcano: Mt_Rainier
+time_window: {start: 2025-01-01, end: 2025-12-31}

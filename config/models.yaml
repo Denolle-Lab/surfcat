@@ -1,0 +1,3 @@
+# Model versions. Filled in as models are chosen.
+quakexnet: {version: null}
+phasenet_su: {base: null, weights_hash: null}

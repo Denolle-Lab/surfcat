@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Inescapable Onset</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@500;600&display=swap">
+<style>
+  :root{
+    --ground:#F5F7F9; --surface:#FFFFFF; --sunk:#EDF1F5;
+    --ink:#12212E; --muted:#5A6B7B; --faint:#8798A8;
+    --rule:#DCE3EA; --rule-strong:#C3CFDA;
+    --onset:#C92A2A; --onset-soft:rgba(201,42,42,.10);
+    --crop:#0C7C8C; --crop-soft:rgba(12,124,140,.13);
+    --ok:#2B8A3E; --ok-soft:rgba(43,138,62,.12);
+    --trace:#3C5468;
+    --shadow:0 1px 2px rgba(18,33,46,.05), 0 8px 24px -12px rgba(18,33,46,.18);
+    --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    --sans:"IBM Plex Sans",system-ui,-apple-system,Segoe UI,sans-serif;
+    --serif:"IBM Plex Serif",Georgia,"Times New Roman",serif;
+  }
+  @media (prefers-color-scheme:dark){
+    :root:not([data-theme="light"]){
+      --ground:#0E1720; --surface:#16222E; --sunk:#111C26;
+      --ink:#E3EBF2; --muted:#9AAABA; --faint:#6E8194;
+      --rule:#243342; --rule-strong:#33475A;
+      --onset:#FF8787; --onset-soft:rgba(255,135,135,.13);
+      --crop:#44C7DC; --crop-soft:rgba(68,199,220,.14);
+      --ok:#69DB7C; --ok-soft:rgba(105,219,124,.14);
+      --trace:#7E99B0;
+      --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 28px -14px rgba(0,0,0,.7);
+    }
+  }
+  :root[data-theme="dark"]{
+    --ground:#0E1720; --surface:#16222E; --sunk:#111C26;
+    --ink:#E3EBF2; --muted:#9AAABA; --faint:#6E8194;
+    --rule:#243342; --rule-strong:#33475A;
+    --onset:#FF8787; --onset-soft:rgba(255,135,135,.13);
+    --crop:#44C7DC; --crop-soft:rgba(68,199,220,.14);
+    --ok:#69DB7C; --ok-soft:rgba(105,219,124,.14);
+    --trace:#7E99B0;
+    --shadow:0 1px 2px rgba(0,0,0,.4), 0 10px 28px -14px rgba(0,0,0,.7);
+  }
+
+  *{box-sizing:border-box}
+  body{
+    background:var(--ground); color:var(--ink);
+    font-family:var(--sans); font-size:16px; line-height:1.6;
+    margin:0; padding-inline:20px; padding-block:0;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:900px; margin:0 auto; padding-block:48px 72px}
+
+  .eyebrow{
+    font-family:var(--mono); font-size:11.5px; font-weight:500;
+    letter-spacing:.14em; text-transform:uppercase; color:var(--crop);
+    margin:0 0 14px;
+  }
+  h1{
+    font-family:var(--serif); font-weight:600; font-size:clamp(30px,5.4vw,46px);
+    line-height:1.12; letter-spacing:-.015em; margin:0 0 18px; text-wrap:balance;
+  }
+  h2{
+    font-family:var(--serif); font-weight:600; font-size:clamp(21px,3.2vw,27px);
+    line-height:1.24; letter-spacing:-.01em; margin:0 0 14px; text-wrap:balance;
+  }
+  h3{
+    font-family:var(--mono); font-weight:600; font-size:12px;
+    letter-spacing:.1em; text-transform:uppercase; color:var(--muted);
+    margin:0 0 12px;
+  }
+  p{margin:0 0 16px; max-width:66ch}
+  .lede{font-size:18.5px; color:var(--muted); max-width:62ch}
+  a{color:var(--crop)}
+  code{font-family:var(--mono); font-size:.88em; background:var(--sunk);
+    padding:.12em .38em; border-radius:3px; border:1px solid var(--rule)}
+  section{margin-top:56px}
+  .rule{height:1px; background:var(--rule); border:0; margin:0}
+
+  /* ---- panels ---- */
+  .panel{
+    background:var(--surface); border:1px solid var(--rule);
+    border-radius:10px; box-shadow:var(--shadow); padding:22px;
+  }
+  figure{margin:0}
+  figcaption{
+    font-size:13.5px; color:var(--muted); margin-top:14px;
+    padding-top:12px; border-top:1px solid var(--rule); max-width:70ch;
+  }
+  .scroll{overflow-x:auto; -webkit-overflow-scrolling:touch}
+  svg{display:block; max-width:100%; height:auto}
+
+  /* ---- controls ---- */
+  .controls{display:flex; flex-wrap:wrap; gap:18px 26px; align-items:flex-end; margin-bottom:20px}
+  .ctl{display:flex; flex-direction:column; gap:7px; min-width:0}
+  .ctl-label{
+    font-family:var(--mono); font-size:10.5px; font-weight:500;
+    letter-spacing:.11em; text-transform:uppercase; color:var(--faint);
+  }
+  .seg{display:flex; border:1px solid var(--rule-strong); border-radius:7px; overflow:hidden; background:var(--sunk)}
+  .seg button{
+    font-family:var(--mono); font-size:12.5px; font-weight:500;
+    padding:8px 13px; border:0; background:transparent; color:var(--muted);
+    cursor:pointer; white-space:nowrap; border-right:1px solid var(--rule-strong);
+  }
+  .seg button:last-child{border-right:0}
+  .seg button[aria-pressed="true"]{background:var(--crop); color:var(--surface)}
+  .seg button:focus-visible, input[type=range]:focus-visible, .btn:focus-visible{
+    outline:2px solid var(--crop); outline-offset:2px;
+  }
+  .slider-ctl{flex:1 1 300px}
+  input[type=range]{width:100%; accent-color:var(--crop); margin:0; height:24px}
+  .btn{
+    font-family:var(--mono); font-size:12.5px; font-weight:500;
+    padding:9px 15px; border:1px solid var(--crop); border-radius:7px;
+    background:transparent; color:var(--crop); cursor:pointer;
+  }
+  .btn:hover{background:var(--crop-soft)}
+
+  /* ---- readout ---- */
+  .readout{
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(132px,1fr));
+    gap:1px; background:var(--rule); border:1px solid var(--rule);
+    border-radius:8px; overflow:hidden; margin-top:20px;
+  }
+  .cell{background:var(--surface); padding:12px 14px}
+  .cell dt{
+    font-family:var(--mono); font-size:10px; font-weight:500;
+    letter-spacing:.1em; text-transform:uppercase; color:var(--faint); margin-bottom:5px;
+  }
+  .cell dd{
+    font-family:var(--mono); font-size:19px; font-weight:600; margin:0;
+    font-variant-numeric:tabular-nums; letter-spacing:-.01em;
+  }
+  .cell dd small{font-size:12px; font-weight:400; color:var(--muted)}
+  .v-bad{color:var(--onset)} .v-ok{color:var(--ok)}
+
+  .verdict{
+    display:flex; align-items:center; gap:11px; margin-top:18px;
+    padding:13px 16px; border-radius:8px; font-size:14.5px;
+    border:1px solid; line-height:1.45;
+  }
+  .verdict.bad{background:var(--onset-soft); border-color:var(--onset); color:var(--ink)}
+  .verdict.good{background:var(--ok-soft); border-color:var(--ok); color:var(--ink)}
+  .verdict b{font-family:var(--mono); font-size:13px; letter-spacing:.05em; text-transform:uppercase; flex:none}
+  .verdict.bad b{color:var(--onset)} .verdict.good b{color:var(--ok)}
+
+  .note{
+    font-size:13.5px; color:var(--muted); margin-top:16px; padding-left:14px;
+    border-left:2px solid var(--rule-strong); max-width:68ch;
+  }
+
+  /* ---- misc ---- */
+  ul{margin:0 0 16px; padding-left:20px; max-width:66ch}
+  li{margin-bottom:8px}
+  .kv{
+    font-family:var(--mono); font-size:13px; border-collapse:collapse;
+    width:100%; font-variant-numeric:tabular-nums;
+  }
+  .kv th{
+    text-align:left; font-weight:600; font-size:10.5px; letter-spacing:.1em;
+    text-transform:uppercase; color:var(--faint); padding:0 14px 8px 0;
+    border-bottom:1px solid var(--rule);
+  }
+  .kv td{padding:8px 14px 8px 0; border-bottom:1px solid var(--rule); color:var(--muted)}
+  .kv td:first-child{color:var(--ink)}
+  .kv tr:last-child td{border-bottom:0}
+  .src{font-size:12.5px; color:var(--faint); font-family:var(--mono); margin-top:10px}
+
+  @media (prefers-reduced-motion:no-preference){
+    .live{transition:opacity .12s ease}
+  }
+  @media (max-width:560px){
+    .wrap{padding-block:34px 56px}
+    .panel{padding:16px}
+    .controls{gap:14px}
+  }
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+
+  <p class="eyebrow">Audit finding S04 · Blocking</p>
+  <h1>The onset you can't crop away</h1>
+  <p class="lede">The surface-event training clips are 150–180&nbsp;s long with the arrival parked at
+  70&nbsp;s. The model wants 120&nbsp;s windows. Slide that window anywhere you like — the arrival
+  is always inside it.</p>
+
+  <hr class="rule" style="margin:36px 0 0">
+
+  <!-- ============ WHY THE NUMBERS ARE WHAT THEY ARE ============ -->
+  <section>
+    <h2>Two decisions, made years apart</h2>
+    <p>Neither number is wrong on its own. They were chosen by different people for different
+    reasons, and nobody checked whether they fit together.</p>
+
+    <div class="panel scroll" style="margin-top:22px">
+      <table class="kv">
+        <thead>
+          <tr><th>Number</th><th>Where it comes from</th><th>Why that value</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>record = 150–180&nbsp;s</td>
+            <td>PNW-ML dataset construction, c.&nbsp;2022</td>
+            <td>Fixed-length clips cut around catalogue picks stack into one tidy array</td>
+          </tr>
+          <tr>
+            <td>onset @ 70&nbsp;s</td>
+            <td>the same cutting script</td>
+            <td>A ruler mark, not a measurement — “find the pick, back up 70&nbsp;s, cut”</td>
+          </tr>
+          <tr>
+            <td>window = 120&nbsp;s</td>
+            <td>SU-03 model contract, 2026</td>
+            <td>Surface events roar for tens of seconds; a short window sees one frame of the movie</td>
+          </tr>
+          <tr>
+            <td>rate = 50&nbsp;Hz</td>
+            <td>SU-03 model contract</td>
+            <td>~75% of energy sits at 1–10&nbsp;Hz, so 25&nbsp;Hz of bandwidth loses nothing</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="src">120&nbsp;s × 50&nbsp;Hz = 6000 samples — the <code>in_samples</code> in the model config.</p>
+
+    <p class="note">In <code>exotic_metadata.csv</code>, <b>8,804 of 8,912</b> surface-event traces
+    (98.8%) have <code>trace_P_arrival_sample == 7000</code> exactly. Across the full dataset only
+    The surface subset is the one that got pinned.</p>
+  </section>
+
+  <!-- ============ THE GEOMETRY ============ -->
+  <section>
+    <h2>The geometry, before any code</h2>
+    <p>A 120&nbsp;s window inside a 180&nbsp;s record has 60&nbsp;s of travel. The onset sits at
+    70&nbsp;s. Push the window as far left as it goes and the onset is 70&nbsp;s deep; push it as
+    far right as it goes and the onset is still 10&nbsp;s deep.</p>
+
+    <figure class="panel" style="margin-top:22px">
+      <div class="scroll">
+      <svg viewBox="0 0 860 300" role="img" aria-label="A 180-second record with its onset at 70 seconds. The leftmost 120-second crop places the onset at 70 seconds in; the rightmost places it at 10 seconds in. Every crop between them contains the onset, so the reachable band of onset positions is 10 to 70 seconds out of a possible 0 to 120.">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+          </marker>
+        </defs>
+
+        <!-- record bar -->
+        <text x="0" y="22" font-family="IBM Plex Mono, monospace" font-size="11.5" fill="currentColor" opacity=".62">RECORD · 180 s</text>
+        <rect x="0" y="34" width="720" height="30" fill="none" stroke="currentColor" stroke-opacity=".38" rx="3"/>
+        <line x1="280" y1="26" x2="280" y2="72" stroke="var(--onset)" stroke-width="2.5"/>
+        <circle cx="280" cy="26" r="4" fill="var(--onset)"/>
+        <text x="288" y="23" font-family="IBM Plex Mono, monospace" font-size="11.5" fill="var(--onset)">onset · 70 s</text>
+        <text x="0" y="82" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="currentColor" opacity=".5">0</text>
+        <text x="714" y="82" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="currentColor" opacity=".5">180</text>
+
+        <!-- leftmost crop -->
+        <rect x="0" y="104" width="480" height="28" fill="var(--crop-soft)" stroke="var(--crop)" stroke-width="1.5" rx="3"/>
+        <text x="492" y="122" font-family="IBM Plex Mono, monospace" font-size="11.5" fill="currentColor" opacity=".75">start 0 s</text>
+        <line x1="280" y1="104" x2="280" y2="132" stroke="var(--onset)" stroke-width="2.5"/>
+        <line x1="0" y1="146" x2="280" y2="146" stroke="currentColor" stroke-opacity=".55" stroke-width="1" marker-end="url(#ar)"/>
+        <text x="140" y="161" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor" opacity=".72">onset 70 s in</text>
+
+        <!-- rightmost crop -->
+        <rect x="240" y="180" width="480" height="28" fill="var(--crop-soft)" stroke="var(--crop)" stroke-width="1.5" rx="3"/>
+        <text x="732" y="198" font-family="IBM Plex Mono, monospace" font-size="11.5" fill="currentColor" opacity=".75">start 60 s</text>
+        <line x1="280" y1="180" x2="280" y2="208" stroke="var(--onset)" stroke-width="2.5"/>
+        <line x1="240" y1="222" x2="280" y2="222" stroke="currentColor" stroke-opacity=".55" stroke-width="1" marker-end="url(#ar)"/>
+        <text x="260" y="237" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor" opacity=".72">10 s</text>
+
+        <!-- coverage summary -->
+        <text x="0" y="272" font-family="IBM Plex Mono, monospace" font-size="11.5" fill="currentColor" opacity=".62">REACHABLE ONSET POSITIONS WITHIN A CROP · 0–120 s POSSIBLE</text>
+        <rect x="0" y="280" width="600" height="14" fill="none" stroke="currentColor" stroke-opacity=".3" rx="2"/>
+        <rect x="50" y="280" width="300" height="14" fill="var(--onset)" fill-opacity=".55"/>
+        <text x="200" y="291" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--surface)" font-weight="600">10 – 70 s</text>
+        <text x="612" y="291" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="currentColor" opacity=".5">120</text>
+      </svg>
+      </div>
+      <figcaption>Half of the possible onset positions are unreachable, and the count of crops
+      containing no onset at all is zero — not small, zero.</figcaption>
+    </figure>
+  </section>
+
+  <!-- ============ INTERACTIVE ============ -->
+  <section>
+    <h2>Try to find a clean window</h2>
+    <p>Drag the crop. The panel underneath shows what the model would actually be fed. Then let the
+    machine check every possible position for you.</p>
+
+    <div class="panel" style="margin-top:22px">
+      <div class="controls">
+        <div class="ctl">
+          <span class="ctl-label" id="lenlab">Record length</span>
+          <div class="seg" role="group" aria-labelledby="lenlab">
+            <button type="button" id="len150" data-len="150" aria-pressed="false">150 s <span style="opacity:.7">measured</span></button>
+            <button type="button" id="len180" data-len="180" aria-pressed="true">180 s <span style="opacity:.7">documented</span></button>
+            <button type="button" id="len600" data-len="600" aria-pressed="false">600 s <span style="opacity:.7">the fix</span></button>
+          </div>
+        </div>
+        <div class="ctl slider-ctl">
+          <label class="ctl-label" for="start">Crop start · <span id="startval" class="live">0.00 s</span></label>
+          <input type="range" id="start" min="0" max="60" step="0.02" value="0">
+        </div>
+        <div class="ctl">
+          <span class="ctl-label">&nbsp;</span>
+          <button type="button" class="btn" id="sweep">Check every position</button>
+        </div>
+      </div>
+
+      <div class="scroll">
+        <svg id="rec" viewBox="0 0 860 150" role="img" aria-label="Seismogram of the full record with the crop window drawn over it and the onset marked in red."></svg>
+      </div>
+
+      <div class="scroll" style="margin-top:10px">
+        <svg id="crop" viewBox="0 0 860 128" role="img" aria-label="The 120-second crop as the model receives it, with the onset position marked."></svg>
+      </div>
+
+      <dl class="readout">
+        <div class="cell"><dt>Crop start</dt><dd id="r-start" class="live">0.00<small> s</small></dd></div>
+        <div class="cell"><dt>Onset inside crop at</dt><dd id="r-off" class="live">70.00<small> s</small></dd></div>
+        <div class="cell"><dt>Onset-free crops</dt><dd id="r-free" class="live">—</dd></div>
+        <div class="cell"><dt>Reachable positions</dt><dd id="r-cov" class="live">10–70<small> s</small></dd></div>
+      </dl>
+
+      <div class="verdict bad" id="verdict">
+        <b id="v-tag">Contains onset</b>
+        <span id="v-text">Every crop at this record length contains the arrival. The model never sees a
+        window of pure background, so it has no example of “nothing is happening”.</span>
+      </div>
+    </div>
+
+    <p class="note" id="sweepnote">The audit ran exactly this sweep: all 3,001 possible starting
+    samples at 50&nbsp;Hz, zero onset-free crops. It is arithmetic, not a bug you can tune away.</p>
+  </section>
+
+  <!-- ============ CONSEQUENCE ============ -->
+  <section>
+    <h2>Why this blocks training</h2>
+    <p>Two things break, and they break in opposite directions.</p>
+
+    <figure class="panel" style="margin-top:22px">
+      <div class="scroll">
+      <svg viewBox="0 0 820 230" role="img" aria-label="What random cropping is supposed to supply versus what this geometry actually supplies: intended, onset anywhere from 0 to 120 seconds plus some windows with no onset; actual, onset confined to 10 to 70 seconds and no onset-free windows at all.">
+        <!-- intended -->
+        <text x="0" y="16" font-family="IBM Plex Mono, monospace" font-size="11.5" fill="var(--ok)" font-weight="600">INTENDED</text>
+        <rect x="0" y="30" width="560" height="22" fill="var(--ok)" fill-opacity=".3" stroke="var(--ok)" stroke-width="1.2" rx="2"/>
+        <text x="280" y="45" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor">onset anywhere · 0 – 120 s</text>
+        <rect x="580" y="30" width="180" height="22" fill="var(--ok)" fill-opacity=".3" stroke="var(--ok)" stroke-width="1.2" rx="2"/>
+        <text x="670" y="45" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor">no onset at all</text>
+
+        <!-- actual -->
+        <text x="0" y="98" font-family="IBM Plex Mono, monospace" font-size="11.5" fill="var(--onset)" font-weight="600">ACTUAL</text>
+        <rect x="0" y="112" width="560" height="22" fill="none" stroke="currentColor" stroke-opacity=".28" stroke-dasharray="3 3" rx="2"/>
+        <rect x="47" y="112" width="280" height="22" fill="var(--onset)" fill-opacity=".45" stroke="var(--onset)" stroke-width="1.2" rx="2"/>
+        <text x="187" y="127" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="currentColor">10 – 70 s only</text>
+        <rect x="580" y="112" width="180" height="22" fill="none" stroke="var(--onset)" stroke-opacity=".5" stroke-dasharray="3 3" rx="2"/>
+        <text x="670" y="127" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--onset)">none · 0 windows</text>
+
+        <!-- consequences -->
+        <line x1="187" y1="146" x2="187" y2="170" stroke="currentColor" stroke-opacity=".4"/>
+        <text x="187" y="188" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12.5" fill="currentColor">learns “onsets live mid-window”</text>
+        <text x="187" y="206" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12.5" fill="currentColor" opacity=".65">→ misses early and late arrivals</text>
+
+        <line x1="670" y1="146" x2="670" y2="170" stroke="currentColor" stroke-opacity=".4"/>
+        <text x="670" y="188" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12.5" fill="currentColor">never sees pure background</text>
+        <text x="670" y="206" text-anchor="middle" font-family="IBM Plex Sans, sans-serif" font-size="12.5" fill="currentColor" opacity=".65">→ fires constantly on quiet data</text>
+      </svg>
+      </div>
+      <figcaption>The second failure only shows up on continuous data, which is precisely where the
+      model has to work — so it would pass the clip benchmark and fail in the field.</figcaption>
+    </figure>
+
+    <p style="margin-top:24px">There is a tempting shortcut here, and the audit closes it in
+    advance:</p>
+    <blockquote style="margin:0 0 16px; padding:14px 18px; border-left:3px solid var(--onset); background:var(--onset-soft); border-radius:0 8px 8px 0; font-size:15px">
+      “Do not manufacture an onset-free tail by forgetting a label or silently wrapping a trace.”
+    </blockquote>
+    <p>Dropping the annotation doesn't make the arrival go away — it relabels a real event as
+    background, which is the same false-negative supervision that finding S02 is about. Wrapping the
+    trace end-to-start builds a discontinuity that exists in no real recording.</p>
+  </section>
+
+  <!-- ============ FIX ============ -->
+  <section>
+    <h2>What actually fixes it</h2>
+    <p>Not a smarter slicing rule. There is no clever way to cut a clip that already has the event in
+    the middle of it. You go back to the <b>continuous archive</b> — the unbroken station streams
+    PNSN has kept since 2002 — and cut fresh, longer windows.</p>
+    <ul>
+      <li>A long enough record lets the onset land genuinely anywhere in the window.</li>
+      <li>Stretches with no catalogued event become real negative windows — reviewed, not assumed.</li>
+      <li>Coda-only windows become drawable, so the model learns the tail as well as the onset.</li>
+    </ul>
+    <p>Switch the toggle above to <b>600&nbsp;s</b> to watch the onset-free count come off zero.</p>
+    <p class="note">The fallback the audit allows, where continuous data can't be retrieved: declare
+    the restricted offset range explicitly and carry a validity mask, so the limitation is recorded
+    rather than hidden. That is a documented compromise, not a fix.</p>
+  </section>
+
+  <hr class="rule" style="margin-top:56px">
+  <p class="src" style="margin-top:20px">S04 · <code>docs/2026-09-10_surface_event_picker_audit.md</code> ·
+  probe: <code>docs/surface_audit_2026-09-10/probes.py</code> · issue #55 (SU-02), #56 (SU-03)</p>
+  <p class="src">Waveform is synthetic, drawn to the envelope shape of a surface event; the
+  geometry, counts and sample indices are the real ones.</p>
+
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var ONSET = 70, WIN = 120, SR = 50;
+  var L = 180, start = 0, swept = null;
+
+  var $ = function(id){ return document.getElementById(id); };
+  var recSvg = $("rec"), cropSvg = $("crop"), slider = $("start");
+
+  // Deterministic value noise keyed on absolute time, so the same instant of the
+  // record draws identically in the full view and inside the crop.
+  function hash(i){
+    i = i | 0;
+    var t = Math.imul(i ^ (i >>> 15), 0x2C1B3C6D);
+    t = Math.imul(t ^ (t >>> 12), 0x297A2D39);
+    return ((t ^ (t >>> 15)) >>> 0) / 4294967296 - 0.5;
+  }
+  function noise(t){ return hash(Math.round(t * SR * 4)); }
+
+  // amplitude of the synthetic trace at absolute time t (seconds)
+  function amp(t){
+    var bg = noise(t) * 0.10;
+    if(t < ONSET) return bg;
+    var d = t - ONSET;
+    var env = (1 - Math.exp(-d / 2.5)) * Math.exp(-d / 22);
+    return bg + noise(t + 1000) * 1.55 * env;
+  }
+
+  function tracePoints(t0, t1, x0, x1, yMid, yAmp, n){
+    var pts = [], i, t, step = (t1 - t0) / n;
+    for(i = 0; i <= n; i++){
+      t = t0 + i * step;
+      pts.push((x0 + (x1 - x0) * i / n).toFixed(1) + "," + (yMid - amp(t) * yAmp).toFixed(1));
+    }
+    return pts.join(" ");
+  }
+
+  function drawRecord(){
+    var X0 = 8, X1 = 852, W = X1 - X0, yMid = 74, H = 150;
+    var sx = function(t){ return X0 + W * t / L; };
+    var cropX = sx(start), cropW = W * WIN / L;
+    var onX = sx(ONSET);
+    var s = "";
+    s += '<rect x="'+X0+'" y="26" width="'+W+'" height="96" fill="none" stroke="currentColor" stroke-opacity=".16" rx="3"/>';
+    s += '<rect x="'+cropX.toFixed(1)+'" y="26" width="'+cropW.toFixed(1)+'" height="96" fill="var(--crop-soft)" stroke="var(--crop)" stroke-width="1.6" rx="3"/>';
+    s += '<polyline points="'+tracePoints(0, L, X0, X1, yMid, 34, 1400)+'" fill="none" stroke="var(--trace)" stroke-width="1" stroke-opacity=".9"/>';
+    s += '<line x1="'+onX.toFixed(1)+'" y1="18" x2="'+onX.toFixed(1)+'" y2="126" stroke="var(--onset)" stroke-width="2"/>';
+    s += '<circle cx="'+onX.toFixed(1)+'" cy="18" r="3.6" fill="var(--onset)"/>';
+    s += '<text x="'+(onX+7).toFixed(1)+'" y="15" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--onset)">onset 70 s</text>';
+    s += '<text x="'+X0+'" y="140" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="currentColor" opacity=".5">0 s</text>';
+    s += '<text x="'+X1+'" y="140" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="currentColor" opacity=".5">'+L+' s</text>';
+    s += '<text x="'+(cropX + cropW/2).toFixed(1)+'" y="140" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="var(--crop)">120 s crop</text>';
+    recSvg.innerHTML = s;
+  }
+
+  function drawCrop(){
+    var X0 = 8, X1 = 852, W = X1 - X0, yMid = 64;
+    var off = ONSET - start;               // onset position inside the crop
+    var inside = off >= 0 && off < WIN;
+    var onX = X0 + W * off / WIN;
+    var s = "";
+    s += '<text x="'+X0+'" y="14" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="currentColor" opacity=".55">WHAT THE MODEL RECEIVES · 6000 samples @ 50 Hz</text>';
+    s += '<rect x="'+X0+'" y="22" width="'+W+'" height="84" fill="var(--crop-soft)" stroke="var(--crop)" stroke-width="1.4" rx="3"/>';
+    s += '<polyline points="'+tracePoints(start, start + WIN, X0, X1, yMid, 30, 1200)+'" fill="none" stroke="var(--trace)" stroke-width="1" stroke-opacity=".9"/>';
+    if(inside){
+      s += '<line x1="'+onX.toFixed(1)+'" y1="22" x2="'+onX.toFixed(1)+'" y2="106" stroke="var(--onset)" stroke-width="2"/>';
+      s += '<text x="'+(onX + (off > WIN*0.8 ? -7 : 7)).toFixed(1)+'" y="36" text-anchor="'+(off > WIN*0.8 ? "end" : "start")+'" font-family="IBM Plex Mono, monospace" font-size="11" fill="var(--onset)">'+off.toFixed(1)+' s in</text>';
+    } else {
+      s += '<text x="'+(X0 + W/2).toFixed(1)+'" y="68" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="12.5" fill="var(--ok)" font-weight="600">no onset in this window — pure background</text>';
+    }
+    s += '<text x="'+X0+'" y="122" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="currentColor" opacity=".5">0 s</text>';
+    s += '<text x="'+X1+'" y="122" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="currentColor" opacity=".5">120 s</text>';
+    cropSvg.innerHTML = s;
+  }
+
+  function coverage(){
+    var maxStart = L - WIN;
+    var lo = Math.max(0, ONSET - maxStart);
+    var hi = Math.min(WIN, ONSET);
+    return {lo: lo, hi: hi};
+  }
+
+  function sweepCount(){
+    var maxSample = Math.round((L - WIN) * SR);
+    var total = maxSample + 1, free = 0;
+    for(var i = 0; i <= maxSample; i++){
+      var s = i / SR;
+      if(ONSET < s || ONSET >= s + WIN) free++;
+    }
+    return {total: total, free: free};
+  }
+
+  function render(){
+    var off = ONSET - start, inside = off >= 0 && off < WIN;
+    drawRecord(); drawCrop();
+    $("startval").textContent = start.toFixed(2) + " s";
+    $("r-start").innerHTML = start.toFixed(2) + '<small> s</small>';
+    $("r-off").innerHTML = inside
+      ? off.toFixed(2) + '<small> s</small>'
+      : '<span class="v-ok">none</span>';
+    var c = coverage();
+    $("r-cov").innerHTML = c.lo.toFixed(0) + "&ndash;" + c.hi.toFixed(0) + '<small> s of 0–120</small>';
+
+    var f = $("r-free");
+    if(swept === null){ f.innerHTML = '<small style="font-size:13px">not checked</small>'; f.className = "live"; }
+    else {
+      f.innerHTML = swept.free.toLocaleString() + '<small> / ' + swept.total.toLocaleString() + '</small>';
+      f.className = "live " + (swept.free === 0 ? "v-bad" : "v-ok");
+    }
+
+    var v = $("verdict"), tag = $("v-tag"), txt = $("v-text");
+    if(inside){
+      v.className = "verdict bad";
+      tag.textContent = "Contains onset";
+      txt.textContent = L >= 600
+        ? "This particular crop still catches the arrival — but slide further right and it won't. That choice is what a longer record buys you."
+        : "Every crop at this record length contains the arrival. The model never sees a window of pure background, so it has no example of “nothing is happening”.";
+    } else {
+      v.className = "verdict good";
+      tag.textContent = "Onset-free";
+      txt.textContent = "A genuine background window. Only reachable because the record is long enough for the crop to clear the arrival entirely.";
+    }
+  }
+
+  function setLength(n){
+    L = n;
+    var maxStart = L - WIN;
+    slider.max = String(maxStart);
+    if(start > maxStart) start = maxStart;
+    slider.value = String(start);
+    swept = null;
+    ["len150","len180","len600"].forEach(function(id){
+      $(id).setAttribute("aria-pressed", String(Number($(id).dataset.len) === n));
+    });
+    var note = $("sweepnote");
+    if(n === 600){
+      note.innerHTML = "At 600&nbsp;s the crop can clear the arrival completely, so onset-free windows exist for the first time. Full 0–120&nbsp;s position coverage needs the onset at least 120&nbsp;s from the record start — which continuous data gives you for free.";
+    } else if(n === 150){
+      note.innerHTML = "The one PNW waveform file on disk (<code>microPNW_waveforms.hdf5</code>) has arrays of <code>(10, 3, 15001)</code> — 150&nbsp;s at 100&nbsp;Hz. Shorter record, <em>less</em> freedom: the onset is trapped in a 40–70&nbsp;s band.";
+    } else {
+      note.innerHTML = "The audit ran exactly this sweep: all 3,001 possible starting samples at 50&nbsp;Hz, zero onset-free crops. It is arithmetic, not a bug you can tune away.";
+    }
+    render();
+  }
+
+  slider.addEventListener("input", function(){ start = Number(slider.value); render(); });
+  ["len150","len180","len600"].forEach(function(id){
+    $(id).addEventListener("click", function(){ setLength(Number(this.dataset.len)); });
+  });
+  $("sweep").addEventListener("click", function(){ swept = sweepCount(); render(); });
+
+  setLength(180);
+})();
+</script>
+
+</body>
+</html>
