@@ -1,0 +1,29 @@
+{
+  "split_file": "su_picker_v1.csv",
+  "split_sha256": "fa8355362d8917655a3f74c68e43487a65c92f356d27c4971fd6f1d65122b7d4",
+  "test_orids_sha256": "5883c5ae8f3fb7af9ad98963bc905f9306b50c8fbed797413b59472e53dad04b",
+  "su_picks_sha256": "f702aa82f2ebef8587353ab408fe101edb0bcb399d6365a55df3c0f9a7ef7b1e",
+  "volcano_stations_sha256": "42bd97bff9ea889100c9a6d26b1a00d6925d6a54098afd501de3e19cf0d08c84",
+  "rules": {
+    "first_year": 2001,
+    "test_from": "2023-01-01",
+    "holdout_volcano": "Mt_Hood",
+    "val_fraction": 0.1,
+    "seed": 20260924,
+    "era_edges": [
+      2000,
+      2008,
+      2016,
+      2022,
+      2100
+    ]
+  },
+  "counts": {
+    "test_time": 873,
+    "test_volcano": 173,
+    "train": 6494,
+    "val": 722
+  },
+  "code_commit": "b0065f7db6adcbc113c55300d1cb5fd534ef1878",
+  "frozen_on": "2026-09-29"
+}
