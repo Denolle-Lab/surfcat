@@ -1,0 +1,32 @@
+# Augmentation for the su first-arrival picker (src/surfcat/pick/augment.py).
+# Train only; val/test get the window and label with no augmentation.
+# Each block's p is the chance it fires per sample. Set p: 0 to ablate one.
+
+window:
+  length_s: 120          # Marine, 2026-09-24
+  margin_s: 2            # onset at least this far inside the window
+  p_noise: 0.1           # windows cut from pre-pick noise, no onset
+  noise_gap_s: 10        # noise windows end this long before any su arrival
+
+label:
+  sigma_s: 0.5           # picks are whole seconds; su onsets are emergent
+
+augment:
+  event_stack:           # second train event overlaid later; both labelled
+    p: 0.1
+    delay_s: [5, 90]
+    amp_ratio: [0.3, 3.0]
+  real_noise:            # same-station pre-pick noise; only lowers SNR
+    p: 0.3
+    snr_db: [-5, 20]
+  bandwidth:             # native 100 Hz only: down to 50/40 Hz and back
+    p: 0.2
+    rates_hz: [50, 40]
+  component_dropout:     # zero horizontals of 3C windows (51% of data is Z-only)
+    p: 0.3
+  gaps:                  # 1-2 zeroed segments, never within 2 s of an onset
+    p: 0.05
+    length_s: [0.5, 10]
+  polarity_gain:
+    p_flip: 0.5
+    gain_db: [-20, 20]

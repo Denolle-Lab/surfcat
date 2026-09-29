@@ -7,7 +7,7 @@ name = "surfcat"
 version = "0.0.1"
 description = "25-year catalog of seismic surface events in the Pacific Northwest"
 requires-python = ">=3.10"
-dependencies = ["numpy", "pandas", "obspy", "seisbench", "pyyaml"]
+dependencies = ["numpy", "pandas", "scipy", "obspy", "seisbench", "pyyaml"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
