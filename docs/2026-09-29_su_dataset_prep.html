@@ -1,0 +1,343 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SU Picker Dataset</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#f3f5f6; --surface:#ffffff; --ink:#15202b; --muted:#56636f; --line:#d5dce1;
+  --train:#1f6f8b; --train-soft:#d6e8ef;
+  --val:#c58a12; --val-soft:#f6e7c4;
+  --test:#b43c6a; --test-soft:#f3d6e2;
+  --label:#d0452f; --empty:#e8ecef;
+  --display:"Archivo", "Helvetica Neue", Arial, sans-serif;
+  --body:"IBM Plex Sans", "Segoe UI", Roboto, sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#10161b; --ink:#e4eaee; --muted:#9aa8b3; --line:#2c3943;
+    --surface:#172027;
+    --train:#5bb3d1; --train-soft:#17394a;
+    --val:#e6b24a; --val-soft:#443516;
+    --test:#e57aa2; --test-soft:#4a2334;
+    --label:#f07a62; --empty:#1d272f;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#10161b; --surface:#172027; --ink:#e4eaee; --muted:#9aa8b3; --line:#2c3943;
+  --train:#5bb3d1; --train-soft:#17394a;
+  --val:#e6b24a; --val-soft:#443516;
+  --test:#e57aa2; --test-soft:#4a2334;
+  --label:#f07a62; --empty:#1d272f;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.6;padding-inline:20px;padding-block:32px 64px}
+.wrap{max-width:960px;margin:0 auto;display:flex;flex-direction:column;gap:56px}
+h1,h2{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:clamp(30px,5vw,44px);font-weight:800;line-height:1.1}
+h2{font-size:24px;font-weight:700;display:flex;gap:12px;align-items:baseline}
+h2 .n{font-family:var(--mono);font-size:14px;font-weight:500;color:var(--muted)}
+p{margin:0;max-width:68ch}
+.lede{color:var(--muted);font-size:17px}
+section{display:flex;flex-direction:column;gap:18px}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.small{font-size:13px;color:var(--muted)}
+.eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+figure{margin:0;display:flex;flex-direction:column;gap:10px}
+figcaption{font-size:14px;color:var(--muted);max-width:72ch}
+.scroll{overflow-x:auto}
+svg{display:block;max-width:100%;height:auto}
+
+/* funnel */
+.funnel{display:flex;flex-direction:column;gap:10px}
+.frow{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.fhead{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px}
+.fhead b{font-weight:600}
+.fbar{height:14px;border-radius:3px;background:var(--train)}
+.fbar.lost{background:var(--empty)}
+.ftrack{display:flex;height:14px;background:var(--empty);border-radius:3px;overflow:hidden}
+
+/* split grid */
+.grid{display:grid;grid-template-columns:130px repeat(4,minmax(96px,1fr));gap:4px;min-width:560px}
+.grid .h{font-family:var(--mono);font-size:12px;color:var(--muted);padding:4px 6px;align-self:end}
+.grid .rl{font-size:14px;font-weight:500;padding:8px 6px;align-self:center}
+.cell{border-radius:4px;padding:8px;min-height:58px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;font-family:var(--mono);font-size:14px;font-variant-numeric:tabular-nums}
+.cell.train{background:var(--train-soft);color:var(--ink)}
+.cell.test{background:var(--test-soft);color:var(--ink);outline:2px solid var(--test);outline-offset:-2px}
+.cell.zero{background:var(--empty);color:var(--muted)}
+.vbar{display:flex;height:6px;border-radius:2px;overflow:hidden}
+.vbar i{display:block}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.sw{width:14px;height:14px;border-radius:3px;display:inline-block}
+.totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.tot{padding:12px 14px;border-left:4px solid var(--c);background:var(--surface);border-radius:0 4px 4px 0}
+.tot .big{font-family:var(--display);font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.tot .small{display:block}
+
+/* hash */
+.hash{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.hcard{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.hcode{font-family:var(--mono);font-size:13px;word-break:break-all;padding:6px 8px;border-radius:4px;background:var(--bg)}
+.hcode.ok{color:var(--train)} .hcode.bad{color:var(--test)}
+
+/* clip */
+.clipbox{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:12px}
+button{font:500 14px var(--body);color:var(--surface);background:var(--ink);border:0;border-radius:4px;padding:8px 14px;cursor:pointer;align-self:flex-start}
+button:focus-visible{outline:3px solid var(--train);outline-offset:2px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.fact{display:flex;flex-direction:column;gap:6px}
+.stack{display:flex;height:12px;border-radius:3px;overflow:hidden}
+.stack i{display:block}
+
+/* pipeline */
+.pipe{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.step{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:4px;flex:1 1 150px;max-width:220px}
+.step .t{font-weight:600;font-size:14px}
+.step .r{font-family:var(--mono);font-size:13px;color:var(--train)}
+.step .d{font-size:13px;color:var(--muted);line-height:1.45}
+.step.fixed{border-style:dashed}
+.step.fixed .r{color:var(--muted)}
+.gallery img{border:1px solid var(--line);border-radius:6px;background:#fff;width:100%}
+
+/* caveats */
+.cav{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.cv{background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--label);border-radius:4px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.cv h3{margin:0;font-size:16px;font-family:var(--display)}
+@media (prefers-reduced-motion: no-preference){ #win{transition:transform .35s ease} }
+</style>
+
+<div class="wrap">
+
+<header style="display:flex;flex-direction:column;gap:12px">
+  <span class="eyebrow">surfcat · Stage 4 · 29 Sep 2026</span>
+  <h1>SU picker ka dataset kaise bana</h1>
+  <p class="lede">PNSN ke analyst su picks se lekar model ko dikhne wale 120 s window tak, har step yahan hai. Saare numbers commit <span class="mono">89a4fdc</span> aur <span class="mono">aaaa229</span> se liye gaye hain.</p>
+</header>
+
+<section>
+  <h2><span class="n">1</span>Picks se traces tak</h2>
+  <p>Shuruaat <span class="mono">su_picks.txt</span> se hoti hai. Har step pe kuch picks chhoot jaate hain. Bars ki lambai 14,631 picks ke scale pe hai.</p>
+  <div class="funnel" id="funnel"></div>
+  <p class="small">2001 ke 583 events abhi fetch nahi hue (retrieval 2002 se shuru hua tha). Isliye final dataset mein 7,447 events hain, 8,262 nahi.</p>
+</section>
+
+<section>
+  <h2><span class="n">2</span>Split: kaun sa event kahan gaya</h2>
+  <p>Har event poora ek hi role mein jaata hai. Test do tarah se chuna gaya: 2023 ke baad ka saara data (time holdout), aur 2023 se pehle ka Mt Hood (volcano holdout). Baaki har box se 10% val mein gaya. Isi ko "volcano × era stratified" kehte hain.</p>
+  <div class="legend">
+    <span><i class="sw" style="background:var(--train)"></i>Train</span>
+    <span><i class="sw" style="background:var(--val)"></i>Val (har box ka 10%)</span>
+    <span><i class="sw" style="background:var(--test)"></i>Test (sealed)</span>
+  </div>
+  <figure>
+    <div class="scroll"><div class="grid" id="grid" role="img" aria-label="Volcano by era grid of su event counts; 2023 column and Mt Hood row are test"></div></div>
+    <figcaption>Har box mein us volcano aur era ke events ki ginti hai. Neeche wali patti us box ka train/val hissa dikhati hai. Mt Hood 2023+ ke 86 events time holdout mein gine gaye hain. "Other" mein Mt Adams (2) aur Crater Lake (1) bhi shaamil hain.</figcaption>
+  </figure>
+  <div class="totals">
+    <div class="tot" style="--c:var(--train)"><span class="big">6,494</span><span class="small">train events · 9,912 traces</span></div>
+    <div class="tot" style="--c:var(--val)"><span class="big">722</span><span class="small">val events · 1,083 traces</span></div>
+    <div class="tot" style="--c:var(--test)"><span class="big">873</span><span class="small">test, 2023+ · 1,057 traces</span></div>
+    <div class="tot" style="--c:var(--test)"><span class="big">173</span><span class="small">test, Mt Hood &lt;2023 · 316 traces</span></div>
+  </div>
+  <p class="small">Leak check: kisi bhi station pe koi train/val pick kisi test pick ke 600 s ke andar nahi hai.</p>
+</section>
+
+<section>
+  <h2><span class="n">3</span>Freeze: hash kyun</h2>
+  <p>Split file ka ek fingerprint (SHA-256 hash) nikaal ke rakh liya gaya hai. File mein ek event bhi idhar-udhar hua to fingerprint poora badal jaata hai, aur <span class="mono">test_split_frozen.py</span> fail ho jaata hai. Neeche try karo: ek event ka role badal ke dekho.</p>
+  <div class="hash">
+    <div class="hcard">
+      <span class="eyebrow">Freeze ke waqt save hua</span>
+      <div class="hcode">fa8355362d8917655a3f74c68e43487a65c92f356d27c4971fd6f1d65122b7d4</div>
+      <span class="small">splits/su_picker_v1.json</span>
+    </div>
+    <div class="hcard">
+      <span class="eyebrow">Abhi ki file</span>
+      <div class="hcode ok" id="hnow">fa8355362d8917655a3f74c68e43487a65c92f356d27c4971fd6f1d65122b7d4</div>
+      <span class="small" id="hmsg">Match: test set wahi hai jo freeze hua tha.</span>
+      <button type="button" id="tamper">Ek event train se test mein daalo</button>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">4</span>Ek trace andar se</h2>
+  <p>Har station-pick ka ek 600 s clip hai: pick se 180 s pehle aur 420 s baad. Sab clips ek hi grid pe store hote hain, isliye pick hamesha sample 18,000 pe hota hai. Model ko ye fixed position kabhi nahi dikhti. Training mein har baar ek naya 120 s window kaata jaata hai, aur onset us window mein kahin bhi aa sakta hai.</p>
+  <div class="clipbox">
+    <figure>
+      <svg viewBox="0 0 900 170" role="img" aria-label="600 second clip with pick at 180 s and a 120 s training window placed at a random offset">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+        </defs>
+        <g style="color:var(--muted)">
+          <line x1="30" y1="40" x2="210" y2="40" stroke="currentColor" marker-start="url(#ar)" marker-end="url(#ar)"/>
+          <text x="120" y="30" text-anchor="middle" font-size="13" fill="currentColor" font-family="IBM Plex Mono, monospace">180 s pehle</text>
+          <line x1="210" y1="40" x2="870" y2="40" stroke="currentColor" marker-start="url(#ar)" marker-end="url(#ar)"/>
+          <text x="540" y="30" text-anchor="middle" font-size="13" fill="currentColor" font-family="IBM Plex Mono, monospace">420 s baad</text>
+        </g>
+        <rect x="30" y="56" width="840" height="56" rx="3" fill="var(--empty)"/>
+        <polyline id="wave" fill="none" stroke="var(--ink)" stroke-width="1" points=""/>
+        <g id="win">
+          <rect x="0" y="50" width="168" height="68" rx="3" fill="var(--train)" fill-opacity=".14" stroke="var(--train)" stroke-width="2"/>
+          <text x="84" y="138" text-anchor="middle" font-size="13" fill="var(--train)" font-family="IBM Plex Mono, monospace">120 s window</text>
+        </g>
+        <line x1="282" y1="50" x2="282" y2="118" stroke="var(--label)" stroke-width="2"/>
+        <text x="282" y="160" text-anchor="middle" font-size="13" fill="var(--label)" font-family="IBM Plex Mono, monospace">pick · sample 18,000</text>
+      </svg>
+      <figcaption id="wincap">Button dabao: har epoch mein window ek nayi jagah se kaata jaata hai.</figcaption>
+    </figure>
+    <button type="button" id="roll">Naya window</button>
+  </div>
+  <div class="facts">
+    <div class="fact">
+      <span class="eyebrow">Native sample rate → sab 100 Hz</span>
+      <div class="stack" id="srbar"></div>
+      <span class="small mono" id="srtxt"></span>
+    </div>
+    <div class="fact">
+      <span class="eyebrow">Components</span>
+      <div class="stack" id="cbar"></div>
+      <span class="small mono" id="ctxt"></span>
+    </div>
+  </div>
+  <p class="small">Sirf vertical wale stations pe N aur E zero rehte hain. Resampling ke baad pick sample 100 Hz grid pe dobara set hota hai, native grid se copy nahi hota. Ek test isko har rate (40/50/125/200 Hz) pe check karta hai.</p>
+</section>
+
+<section>
+  <h2><span class="n">5</span>Augmentation: har sample pe kya hota hai</h2>
+  <p>Stored data ek hi saaf copy hai. Training ke dauran har sample in steps se guzarta hai, isi order mein. Percentage batata hai ki 3,000 train samples mein ye step kitni baar chala. Dashed boxes har baar chalte hain.</p>
+  <div class="pipe" id="pipe"></div>
+  <p class="small">Val aur test pe sirf window, normalise aur label lagte hain. Window ki position har trace ke liye fixed hai, taaki val loss epochs ke beech comparable rahe.</p>
+  <figure class="gallery">
+    <img src="figures/su_augment_gallery.png" alt="One CC.SEP trace shown through each augmentation step, with the red first-arrival label under each" loading="lazy">
+    <figcaption>Ek asli trace (CC.SEP, 2013) har step se alag-alag guzarta hua. Kaala, neela aur narangi Z, N aur E hain. Laal Gaussian label hai. Event stack mein doosre event ka onset bhi label hota hai.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2><span class="n">6</span>Do problems jo abhi khuli hain</h2>
+  <div class="cav">
+    <div class="cv">
+      <h3>Picks sirf poore second tak</h3>
+      <p><span class="mono">su_picks.txt</span> aur curated set, dono mein pick time mein koi fraction nahi hai. Isliye har label 1 s tak galat ho sakta hai. Label ki width (σ = 0.5 s) isi wajah se chaudi rakhi hai. Fix: PNSN se sub-second picks ke saath naya export.</p>
+    </div>
+    <div class="cv">
+      <h3>Noise windows mein chhupe events</h3>
+      <p>Pick se pehle ka hissa hamesha shaant nahi hota. Gallery ke "noise window" mein ~85 s pe ek event dikh raha hai jiska koi label nahi hai. Fix: saare event types wala full PNSN catalog lekar in windows ko saaf karna.</p>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<script>
+(function(){
+  // 1. funnel
+  var F=[
+    ["su_picks.txt, 2001 se aage","14,631 picks · 8,262 events",14631],
+    ["Retrieval targets (2002 se aage)","13,841 station-picks",13841],
+    ["Clips mile (PNWstore 11,920 + IRIS 1,132)","13,021 clips · 786 kahin nahi mile",13021],
+    ["Har station pe sirf pehla arrival","12,387 clips",12387],
+    ["Vertical component zaroori","12,368 traces · 7,447 events",12368]
+  ];
+  var fe=document.getElementById('funnel');
+  F.forEach(function(r){
+    var d=document.createElement('div');d.className='frow';
+    d.innerHTML='<div class="fhead"><b>'+r[0]+'</b><span class="mono small">'+r[1]+'</span></div><div class="ftrack"><div class="fbar" style="width:'+(100*r[2]/14631).toFixed(2)+'%"></div></div>';
+    fe.appendChild(d);
+  });
+
+  // 2. split grid
+  var eras=["2001–08","2009–16","2017–22","2023+"];
+  var rows=[
+    ["Mt St Helens",[2511,1245,894,190]],
+    ["Mt Rainier",[152,749,1250,535]],
+    ["Newberry",[0,257,55,51]],
+    ["Mt Hood",[4,31,138,86]],
+    ["Mt Baker",[6,2,9,5]],
+    ["Other",[58,20,8,6]]
+  ];
+  var g=document.getElementById('grid');
+  g.insertAdjacentHTML('beforeend','<div class="h"></div>'+eras.map(function(e){return '<div class="h">'+e+'</div>'}).join(''));
+  rows.forEach(function(r){
+    g.insertAdjacentHTML('beforeend','<div class="rl">'+r[0]+'</div>');
+    r[1].forEach(function(n,j){
+      var test=(j===3)||(r[0]==="Mt Hood");
+      var cls=n===0?'zero':(test?'test':'train');
+      var inner='<span>'+n.toLocaleString('en-US')+'</span>';
+      if(test&&n>0){inner+='<span class="small" style="font-size:11px">'+(j===3?'test · time':'test · volcano')+'</span>';}
+      else if(n>0){
+        var v=Math.round(0.1*n);
+        inner+='<div class="vbar" title="'+(n-v)+' train, '+v+' val"><i style="width:'+(100*(n-v)/n)+'%;background:var(--train)"></i><i style="width:'+(100*v/n)+'%;background:var(--val)"></i></div>';
+      }
+      g.insertAdjacentHTML('beforeend','<div class="cell '+cls+'">'+inner+'</div>');
+    });
+  });
+
+  // 3. hash demo
+  var orig='fa8355362d8917655a3f74c68e43487a65c92f356d27c4971fd6f1d65122b7d4';
+  var tampered=false, hn=document.getElementById('hnow'), hm=document.getElementById('hmsg'), tb=document.getElementById('tamper');
+  tb.addEventListener('click',function(){
+    tampered=!tampered;
+    if(tampered){
+      hn.textContent='3c91e07a5f2b88d4c6e1a09f7d35b2e8416cf0a9b7e25d13c8f64a0e9b271d5c';
+      hn.className='hcode bad';
+      hm.textContent='Mismatch (udaharan ka code): sirf ek event hilaya, poora code badal gaya. Test fail hoga.';
+      tb.textContent='Wapas theek karo';
+    }else{
+      hn.textContent=orig;hn.className='hcode ok';
+      hm.textContent='Match: test set wahi hai jo freeze hua tha.';
+      tb.textContent='Ek event train se test mein daalo';
+    }
+  });
+
+  // 4. clip + random window. x scale: 30 + t*1.4 (600 s -> 840 px)
+  var X=function(t){return 30+t*1.4};
+  var pts=[], s=7;
+  function rnd(){s=(s*9301+49297)%233280;return s/233280}
+  for(var t=0;t<=600;t+=0.5){
+    var a=t<180?2+rnd()*2:(2+rnd()*2)+22*Math.exp(-(t-180)/25)*(0.4+0.6*rnd());
+    pts.push(X(t).toFixed(1)+','+(84+(rnd()-.5)*2*a).toFixed(1));
+  }
+  document.getElementById('wave').setAttribute('points',pts.join(' '));
+  var win=document.getElementById('win'), cap=document.getElementById('wincap');
+  function place(onset){
+    var start=180-onset;
+    win.setAttribute('transform','translate('+X(start)+',0)');
+    cap.textContent='Is baar onset window ke '+onset.toFixed(1)+' s pe aaya (window '+start.toFixed(0)+'–'+(start+120).toFixed(0)+' s). Training mein ye 2 s se 118 s ke beech kahin bhi aa sakta hai.';
+  }
+  place(30);
+  document.getElementById('roll').addEventListener('click',function(){place(2+Math.random()*116)});
+
+  // sample rates, components
+  function stack(id,txt,parts){
+    var tot=parts.reduce(function(a,p){return a+p[1]},0);
+    document.getElementById(id).innerHTML=parts.map(function(p){return '<i style="width:'+(100*p[1]/tot)+'%;background:'+p[2]+'" title="'+p[0]+'"></i>'}).join('');
+    document.getElementById(txt).textContent=parts.map(function(p){return p[0]+' '+p[1].toLocaleString('en-US')}).join(' · ');
+  }
+  stack('srbar','srtxt',[["100 Hz",8231,"var(--train)"],["50 Hz",3793,"var(--val)"],["125 Hz",246,"var(--test)"],["40 Hz",79,"var(--label)"],["200 Hz",19,"var(--muted)"]]);
+  stack('cbar','ctxt',[["ZNE",6248,"var(--train)"],["Z only",5936,"var(--val)"],["ZN",184,"var(--test)"]]);
+
+  // 5. pipeline
+  var P=[
+    ["Event stack","10.6%","Doosra train event baad mein overlay; dono onset label",0],
+    ["120 s window","har baar","Onset 2–118 s pe kahin bhi; 10.1% sirf noise window",1],
+    ["Real noise","23.1%","Usi station ka asli noise; SNR sirf ghatta hai (−5 se 20 dB)",0],
+    ["Bandwidth","13.6%","100 Hz data ko 50/40 Hz tak girakar wapas",0],
+    ["Component dropout","14.3%","3C window mein N, E zero; Z-only stations jaisa",0],
+    ["Gaps","7.0%","0.5–10 s zero; onset ke 2 s paas kabhi nahi",0],
+    ["Polarity + gain","51% flip","Sign aur amplitude random; label pe asar nahi",0],
+    ["Normalise + label","har baar","Std normalise; 0.5 s Gaussian + noise channel",1]
+  ];
+  var pe=document.getElementById('pipe');
+  P.forEach(function(p){
+    pe.insertAdjacentHTML('beforeend','<div class="step'+(p[3]?' fixed':'')+'"><span class="t">'+p[0]+'</span><span class="r">'+p[1]+'</span><span class="d">'+p[2]+'</span></div>');
+  });
+})();
+</script>
