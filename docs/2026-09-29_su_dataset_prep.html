@@ -110,6 +110,8 @@ button:focus-visible{outline:3px solid var(--train);outline-offset:2px}
 .cv{background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--label);border-radius:4px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .cv h3{margin:0;font-size:16px;font-family:var(--display)}
 
+.note ul{margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
+.note+.note{margin-top:0}
 .note{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--train);border-radius:0 4px 4px 0;padding:12px 16px;font-size:15px;max-width:76ch}
 /* missing data */
 h3.sub{font-family:var(--display);font-size:17px;margin:0}
@@ -138,7 +140,7 @@ a{color:var(--train)}
 <header style="display:flex;flex-direction:column;gap:12px">
   <span class="eyebrow">surfcat · Stage 4 · 29 Sep 2026</span>
   <h1>SU picker ka dataset kaise bana</h1>
-  <p class="lede">PNSN ke analyst su picks se lekar model ko dikhne wale 120 s window tak, har step yahan hai. Numbers commits <span class="mono">89a4fdc</span>, <span class="mono">aaaa229</span> aur <span class="mono">0f6a636</span> (CC.SEP refetch) ke baad ke hain.</p>
+  <p class="lede">PNSN ke analyst su picks se lekar model ko dikhne wale 120 s window tak, har step yahan hai. Numbers commits <span class="mono">89a4fdc</span>, <span class="mono">aaaa229</span> <span class="mono">0f6a636</span> (CC.SEP refetch) aur <span class="mono">38fdb06</span> (LEBA/TKEY vertical) ke baad ke hain.</p>
 </header>
 
 <section>
@@ -147,6 +149,13 @@ a{color:var(--train)}
   <div class="funnel" id="funnel"></div>
   <div class="note">
     <b>"Pehla arrival" ka matlab.</b> Kabhi-kabhi analyst ne ek hi event ke liye ek station pe do picks banaye hain, jaise ek P aur ek S. Retrieval har pick ke liye alag clip laata hai, isliye us station ke do clip download hue. Hum model ko sirf first arrival sikhate hain, yaani us event ki jo wave us station pe sabse pehle pahunchi. Isliye har (event, station) ke liye sirf sabse pehle wale pick ka clip rakha. Chhode gaye 634 clips mein 632 S picks the aur 2 ek hi station pe doosre P pick. Wo S wave rakhe gaye clip mein bhi dikhti hai (pick ke baad), bas uska label nahi hota.
+  </div>
+  <div class="note">
+    <b>"Vertical component zaroori" ka matlab.</b> Har trace mein Z (vertical) channel hona chahiye. First arrival Z pe sabse saaf dikhta hai, aur aadhe stations sirf Z record karte hain, isliye model ka main input Z hi hai. Jin clips mein sirf horizontal channels aaye, unhe hata diya. Aise 19 clips the:
+    <ul>
+      <li><b>UW.LEBA aur UW.TKEY, 2022-07-07 (2 clips):</b> PNWstore mein sirf HHE / HHN the, par EarthScope pe HHZ maujood tha. Humari retrieval EarthScope tab hi jaati thi jab PNWstore bilkul khali ho, adhoore result pe nahi. Dono EarthScope se laaye gaye aur ab dataset mein hain. LEBA ka HHE flat hai (mara hua channel), isliye wo "ZN" gina gaya.</li>
+      <li><b>UW.RCM, Jun–Sep 2015 (17 clips):</b> dono archives mein sirf EH1 aur EH2 hain, EHZ nahi, jabki analyst ne EHZ pe pick kiya tha. Ye check kiya ki kahin vertical "EH1" naam se to archive nahi hua: normal mahino mein EH1 aur EHZ alag signal hain (correlation ≈ −0.17), aur gap wale EH1 ka 0.1–0.5 Hz noise level purane EH1 jaisa hai (log PSD 0.58 vs 0.61), EHZ jaisa nahi (1.05). Usi daur mein dono channels ka 20–40 Hz noise bahut badh gaya tha, to ye station fault lagta hai. Ye 17 bahar hi rahenge.</li>
+    </ul>
   </div>
   <p class="small">Final dataset mein 8,262 mein se 7,513 events hain. Baaki kahan gaye, iska poora hisaab <a href="#missing">section 6</a> mein hai.</p>
 </section>
@@ -164,7 +173,7 @@ a{color:var(--train)}
     <figcaption>Har box mein us volcano aur era ke events ki ginti hai. Neeche wali patti us box ka train/val hissa dikhati hai. Mt Hood 2023+ ke 86 events time holdout mein gine gaye hain. "Other" mein Mt Adams (2) aur Crater Lake (1) bhi shaamil hain.</figcaption>
   </figure>
   <div class="totals">
-    <div class="tot" style="--c:var(--train)"><span class="big">6,494</span><span class="small">train events · 10,282 traces from 5,821 events with clips</span></div>
+    <div class="tot" style="--c:var(--train)"><span class="big">6,494</span><span class="small">train events · 10,284 traces from 5,821 events with clips</span></div>
     <div class="tot" style="--c:var(--val)"><span class="big">722</span><span class="small">val events · 1,114 traces from 646</span></div>
     <div class="tot" style="--c:var(--test)"><span class="big">873</span><span class="small">test, 2023+ · 1,057 traces, sabke clips hain</span></div>
     <div class="tot" style="--c:var(--test)"><span class="big">173</span><span class="small">test, Mt Hood &lt;2023 · 316 traces, sabke clips hain</span></div>
@@ -246,7 +255,7 @@ a{color:var(--train)}
 
 <section id="missing">
   <h2><span class="n">6</span>Missing data: kya chhoota, kahan se, aur kyun</h2>
-  <p>2001 ke baad 14,631 su picks the. Model ke paas 12,769 traces pahunche. Neeche har kami ka hisaab hai: kitne picks gaye, kis wajah se, aur kya unhe wapas laaya ja sakta hai.</p>
+  <p>2001 ke baad 14,631 su picks the. Model ke paas 12,771 traces pahunche. Neeche har kami ka hisaab hai: kitne picks gaye, kis wajah se, aur kya unhe wapas laaya ja sakta hai.</p>
 
   <div class="scroll">
   <table class="ledger">
@@ -262,8 +271,10 @@ a{color:var(--train)}
       <tr class="loss"><td class="num">−385</td><td>Abhi bhi missing</td><td>Archive mein data hi nahi hai (neeche dekho)</td><td><span class="chip maybe">Shayad</span> PNSN ke event (triggered) archive se</td></tr>
       <tr><td class="num">13,422</td><td><b>Disk pe unique clips</b></td><td>Kuch targets ek hi file share karte hain</td><td></td></tr>
       <tr class="loss"><td class="num">−634</td><td>Station pe pehla arrival nahi</td><td>632 S picks aur 2 doosre P picks, jinke liye usi station pe pehle ka pick maujood hai. Label sirf pehle arrival ka hai, isliye ye jaan-boojh ke chhode</td><td><span class="chip no">Zaroorat nahi</span></td></tr>
-      <tr class="loss"><td class="num">−19</td><td>Vertical component nahi</td><td>17 clips UW.RCM (July–Sep 2015) ke, aur UW.LEBA va UW.TKEY ka ek-ek (July 2022); inmein Z channel nahi tha</td><td><span class="chip no">Nahi</span></td></tr>
-      <tr class="final"><td class="num">12,769</td><td><b>Final traces</b> (7,513 events)</td><td></td><td></td></tr>
+      <tr class="loss"><td class="num">−19</td><td>Vertical component nahi aaya</td><td>17 UW.RCM (Jun–Sep 2015) aur UW.LEBA, UW.TKEY ka ek-ek (2022-07-07). Inmein sirf horizontal channels the</td><td></td></tr>
+      <tr><td class="num">+2</td><td>LEBA, TKEY ka HHZ EarthScope se</td><td>PNWstore mein Z nahi tha, EarthScope pe tha. Retrieval ne PNWstore ka adhoora result rakh liya tha</td><td><span class="chip yes">Wapas aa gaye</span></td></tr>
+      <tr class="loss"><td class="num">−17</td><td>UW.RCM, Jun–Sep 2015</td><td>EHZ na PNWstore mein hai, na EarthScope pe (sirf EH1, EH2)</td><td><span class="chip no">Nahi</span> Station fault lagta hai</td></tr>
+      <tr class="final"><td class="num">12,771</td><td><b>Final traces</b> (7,513 events)</td><td></td><td></td></tr>
     </tbody>
   </table>
   </div>
@@ -334,7 +345,7 @@ a{color:var(--train)}
     ["Retrieval targets (2002 se aage)","13,841 station-picks",13841],
     ["Clips mile (PNWstore 11,920 + EarthScope 1,132 + CC.SEP 401)","13,422 clips · 385 abhi bhi missing",13422],
     ["Har (event, station) ka sirf pehla arrival","12,788 clips · 634 S-pick clips chhode",12788],
-    ["Vertical component zaroori","12,769 traces · 7,513 events",12769]
+    ["Vertical (Z) component zaroori","12,771 traces · 7,513 events · 17 bina Z ke chhode",12771]
   ];
   var fe=document.getElementById('funnel');
   F.forEach(function(r){
@@ -411,8 +422,8 @@ a{color:var(--train)}
     document.getElementById(id).innerHTML=parts.map(function(p){return '<i style="width:'+(100*p[1]/tot)+'%;background:'+p[2]+'" title="'+p[0]+'"></i>'}).join('');
     document.getElementById(txt).textContent=parts.map(function(p){return p[0]+' '+p[1].toLocaleString('en-US')}).join(' · ');
   }
-  stack('srbar','srtxt',[["100 Hz",8632,"var(--train)"],["50 Hz",3793,"var(--val)"],["125 Hz",246,"var(--test)"],["40 Hz",79,"var(--label)"],["200 Hz",19,"var(--muted)"]]);
-  stack('cbar','ctxt',[["ZNE",6642,"var(--train)"],["Z only",5943,"var(--val)"],["ZN",184,"var(--test)"]]);
+  stack('srbar','srtxt',[["100 Hz",8634,"var(--train)"],["50 Hz",3793,"var(--val)"],["125 Hz",246,"var(--test)"],["40 Hz",79,"var(--label)"],["200 Hz",19,"var(--muted)"]]);
+  stack('cbar','ctxt',[["ZNE",6642,"var(--train)"],["Z only",5943,"var(--val)"],["ZN",186,"var(--test)"]]);
 
 
   // 6. 786 breakdown
