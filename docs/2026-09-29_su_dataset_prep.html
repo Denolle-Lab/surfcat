@@ -109,6 +109,26 @@ button:focus-visible{outline:3px solid var(--train);outline-offset:2px}
 .cav{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
 .cv{background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--label);border-radius:4px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
 .cv h3{margin:0;font-size:16px;font-family:var(--display)}
+
+/* missing data */
+h3.sub{font-family:var(--display);font-size:17px;margin:0}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}
+td.num,th.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ledger{min-width:680px}
+.ledger tr.loss td.num{color:var(--test)}
+.ledger tr.final td{border-top:2px solid var(--ink);font-weight:600}
+.gaps{min-width:560px}
+.chip{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;margin-right:4px}
+.chip.yes{background:var(--train-soft);color:var(--train)}
+.chip.maybe{background:var(--val-soft);color:var(--ink)}
+.chip.no{background:var(--empty);color:var(--muted)}
+.stack.big{height:22px}
+.facts2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px}
+.facts2>div{display:flex;flex-direction:column;gap:10px}
+ol.checks{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:15px}
+a{color:var(--train)}
 @media (prefers-reduced-motion: no-preference){ #win{transition:transform .35s ease} }
 </style>
 
@@ -117,14 +137,14 @@ button:focus-visible{outline:3px solid var(--train);outline-offset:2px}
 <header style="display:flex;flex-direction:column;gap:12px">
   <span class="eyebrow">surfcat · Stage 4 · 29 Sep 2026</span>
   <h1>SU picker ka dataset kaise bana</h1>
-  <p class="lede">PNSN ke analyst su picks se lekar model ko dikhne wale 120 s window tak, har step yahan hai. Saare numbers commit <span class="mono">89a4fdc</span> aur <span class="mono">aaaa229</span> se liye gaye hain.</p>
+  <p class="lede">PNSN ke analyst su picks se lekar model ko dikhne wale 120 s window tak, har step yahan hai. Numbers commits <span class="mono">89a4fdc</span>, <span class="mono">aaaa229</span> aur <span class="mono">0f6a636</span> (CC.SEP refetch) ke baad ke hain.</p>
 </header>
 
 <section>
   <h2><span class="n">1</span>Picks se traces tak</h2>
   <p>Shuruaat <span class="mono">su_picks.txt</span> se hoti hai. Har step pe kuch picks chhoot jaate hain. Bars ki lambai 14,631 picks ke scale pe hai.</p>
   <div class="funnel" id="funnel"></div>
-  <p class="small">2001 ke 583 events abhi fetch nahi hue (retrieval 2002 se shuru hua tha). Isliye final dataset mein 7,447 events hain, 8,262 nahi.</p>
+  <p class="small">Final dataset mein 8,262 mein se 7,513 events hain. Baaki kahan gaye, iska poora hisaab <a href="#missing">section 6</a> mein hai.</p>
 </section>
 
 <section>
@@ -140,10 +160,10 @@ button:focus-visible{outline:3px solid var(--train);outline-offset:2px}
     <figcaption>Har box mein us volcano aur era ke events ki ginti hai. Neeche wali patti us box ka train/val hissa dikhati hai. Mt Hood 2023+ ke 86 events time holdout mein gine gaye hain. "Other" mein Mt Adams (2) aur Crater Lake (1) bhi shaamil hain.</figcaption>
   </figure>
   <div class="totals">
-    <div class="tot" style="--c:var(--train)"><span class="big">6,494</span><span class="small">train events · 9,912 traces</span></div>
-    <div class="tot" style="--c:var(--val)"><span class="big">722</span><span class="small">val events · 1,083 traces</span></div>
-    <div class="tot" style="--c:var(--test)"><span class="big">873</span><span class="small">test, 2023+ · 1,057 traces</span></div>
-    <div class="tot" style="--c:var(--test)"><span class="big">173</span><span class="small">test, Mt Hood &lt;2023 · 316 traces</span></div>
+    <div class="tot" style="--c:var(--train)"><span class="big">6,494</span><span class="small">train events · 10,282 traces from 5,821 events with clips</span></div>
+    <div class="tot" style="--c:var(--val)"><span class="big">722</span><span class="small">val events · 1,114 traces from 646</span></div>
+    <div class="tot" style="--c:var(--test)"><span class="big">873</span><span class="small">test, 2023+ · 1,057 traces, sabke clips hain</span></div>
+    <div class="tot" style="--c:var(--test)"><span class="big">173</span><span class="small">test, Mt Hood &lt;2023 · 316 traces, sabke clips hain</span></div>
   </div>
   <p class="small">Leak check: kisi bhi station pe koi train/val pick kisi test pick ke 600 s ke andar nahi hai.</p>
 </section>
@@ -220,8 +240,74 @@ button:focus-visible{outline:3px solid var(--train);outline-offset:2px}
   </figure>
 </section>
 
+<section id="missing">
+  <h2><span class="n">6</span>Missing data: kya chhoota, kahan se, aur kyun</h2>
+  <p>2001 ke baad 14,631 su picks the. Model ke paas 12,769 traces pahunche. Neeche har kami ka hisaab hai: kitne picks gaye, kis wajah se, aur kya unhe wapas laaya ja sakta hai.</p>
+
+  <div class="scroll">
+  <table class="ledger">
+    <thead><tr><th class="num">Picks / clips</th><th>Kya hua</th><th>Wajah</th><th>Wapas aa sakta hai?</th></tr></thead>
+    <tbody>
+      <tr><td class="num">14,631</td><td><b>su picks, 2001 se aage</b> (8,262 events)</td><td><span class="mono">su_picks.txt</span> ka export 2024-01-08 pe khatam hota hai</td><td>2024 ke baad ke liye naya PNSN export chahiye</td></tr>
+      <tr class="loss"><td class="num">−790</td><td>2001 ke 583 events fetch hi nahi hue</td><td>Retrieval 2002 se shuru kiya gaya tha</td><td><span class="chip yes">Haan</span> PNWstore mein 2001 ka index hai; bas fetch karna baaki hai</td></tr>
+      <tr><td class="num">13,841</td><td><b>Retrieval targets</b> (7,679 events)</td><td>Har station-pick ke liye ek 600 s window</td><td></td></tr>
+      <tr><td class="num">11,920</td><td>PNWstore se mile</td><td>Primary source, 2002–2023</td><td></td></tr>
+      <tr><td class="num">+1,132</td><td>EarthScope se mile</td><td>PNWstore khali tha. 1,082 clips 2023 ke hain, jiska PNWstore volume mount nahi hai</td><td></td></tr>
+      <tr class="loss"><td class="num">786</td><td>Dono jagah "no data"</td><td>Neeche detail mein</td><td></td></tr>
+      <tr><td class="num">+401</td><td>CC.SEP ke naam se mile</td><td>Picks <span class="mono">UW.SEP</span> ke naam pe hain, par PNWstore 2005–2011 ka data <span class="mono">CC.SEP</span> ke naam se rakhta hai</td><td><span class="chip yes">Wapas aa gaye</span> 394 teen-component, 7 EHZ</td></tr>
+      <tr class="loss"><td class="num">−385</td><td>Abhi bhi missing</td><td>Archive mein data hi nahi hai (neeche dekho)</td><td><span class="chip maybe">Shayad</span> PNSN ke event (triggered) archive se</td></tr>
+      <tr><td class="num">13,422</td><td><b>Disk pe unique clips</b></td><td>Kuch targets ek hi file share karte hain</td><td></td></tr>
+      <tr class="loss"><td class="num">−634</td><td>Station pe pehla arrival nahi</td><td>Usi station ka S pick ya baad ka pick. Label sirf pehle arrival ka hai, isliye ye clips jaan-boojh ke chhode</td><td><span class="chip no">Zaroorat nahi</span></td></tr>
+      <tr class="loss"><td class="num">−19</td><td>Vertical component nahi</td><td>17 clips UW.RCM (July–Sep 2015) ke, aur UW.LEBA va UW.TKEY ka ek-ek (July 2022); inmein Z channel nahi tha</td><td><span class="chip no">Nahi</span></td></tr>
+      <tr class="final"><td class="num">12,769</td><td><b>Final traces</b> (7,513 events)</td><td></td><td></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 class="sub">786 "no data" picks ka kya hua</h3>
+  <div class="stack big" id="m786" role="img" aria-label="786 no-data picks: 401 recovered from CC.SEP, 371 absent from both archives, 7 indexed but empty, 7 only other instrument types"></div>
+  <div class="legend" id="m786leg"></div>
+
+  <div class="facts2">
+    <div>
+      <h3 class="sub">Do pattern dikhte hain</h3>
+      <p><b>Ek station, lamba gap.</b> <span class="mono">UW.EDM</span> EHZ ka data 2002-06-07 se 2002-09-25 tak dono archives mein nahi hai. Isi ek gap mein 141 picks gaye. Usi din PNWstore mein baaki 164 UW stations ka data hai, aur EDM ka metadata epoch (1995–2004) khula hai. Matlab station chal raha tha aur analyst ne pick bhi kiya, par continuous archive tak data nahi pahuncha. <span class="mono">CC.SUG</span> ke 67 picks 2011–2014 mein bikhre hue hain, jabki EHZ epoch 2009–2014 ka hai.</p>
+      <p><b>Kai stations, ek hi din.</b> 62 missing picks 11 aise dino pe hain jab 3 ya zyada stations ek saath gayab hain, jaise 2014-08-25 (6 stations) aur 2004-06-09 (5). Ye ek station ki kharabi nahi lagti, archive-wide outage lagta hai.</p>
+    </div>
+    <div>
+      <h3 class="sub">Kaise check kiya</h3>
+      <ol class="checks">
+        <li>PNWstore sqlite index: pick ke time pe us station ka koi bhi network ya channel.</li>
+        <li>PNWstore disk: us din ke har network folder ki files ke headers padhe (index pe bharosa kiye bina).</li>
+        <li>EarthScope dataselect: network UW aur CC, location <span class="mono">*</span>, channel <span class="mono">*</span>.</li>
+        <li>Positive control: jo clips pehle mile the, wahi query unhe ab bhi laati hai. Yaani "no data" client ki galti nahi hai.</li>
+        <li>Station metadata epochs: EDM aur SUG ke EHZ channels un tarikhon pe open hain.</li>
+      </ol>
+    </div>
+  </div>
+
+  <h3 class="sub">Abhi bhi missing 385 picks, station ke hisaab se</h3>
+  <div class="scroll">
+  <table class="gaps">
+    <thead><tr><th>Station</th><th class="num">Picks</th><th>Kab</th><th>Note</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">UW.EDM</td><td class="num">155</td><td>2002 (141), 2004, 2008, 2010</td><td>2002-06-07 se 09-25 tak lagatar gap</td></tr>
+      <tr><td class="mono">CC.SUG</td><td class="num">67</td><td>2011-07 se 2014-06</td><td>Sabse zyada 2012-08 (13) aur 2013-09 (15)</td></tr>
+      <tr><td class="mono">UW.SEP</td><td class="num">19</td><td>2004–2011</td><td>Na UW, na CC naam se data hai</td></tr>
+      <tr><td class="mono">UW.SUG</td><td class="num">15</td><td>2005–2008</td><td>2009 mein network UW se CC hua; ye usse pehle ke hain</td></tr>
+      <tr><td class="mono">CC.SEP</td><td class="num">12</td><td>2008, 2012, 2014</td><td></td></tr>
+      <tr><td class="mono">CC.KWBU</td><td class="num">11</td><td>2013-01-12 se 01-21</td><td>Ek hafte ka gap</td></tr>
+      <tr><td>42 aur stations</td><td class="num">106</td><td>2002–2023</td><td>Har station pe 9 ya kam; zyadatar outage wale dino pe</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p><b>Model pe asar.</b> 385 picks retrieval targets ka 2.8% hain, aur lagbhag saare St Helens ke purane era (train pool) se hain. Test set pe koi asar nahi: saare 1,046 test events ke clips maujood hain.</p>
+  <p><b>Aage kya.</b> (1) 2001 ke 790 picks PNWstore se fetch karna. (2) PNSN se 385 picks ke event waveforms maangna. Analyst ne ye picks waveform dekh ke hi banaye the, isliye AQMS ke triggered archive mein wo shayad abhi bhi hain.</p>
+</section>
+
 <section>
-  <h2><span class="n">6</span>Do problems jo abhi khuli hain</h2>
+  <h2><span class="n">7</span>Do problems jo abhi khuli hain</h2>
   <div class="cav">
     <div class="cv">
       <h3>Picks sirf poore second tak</h3>
@@ -242,9 +328,9 @@ button:focus-visible{outline:3px solid var(--train);outline-offset:2px}
   var F=[
     ["su_picks.txt, 2001 se aage","14,631 picks · 8,262 events",14631],
     ["Retrieval targets (2002 se aage)","13,841 station-picks",13841],
-    ["Clips mile (PNWstore 11,920 + IRIS 1,132)","13,021 clips · 786 kahin nahi mile",13021],
-    ["Har station pe sirf pehla arrival","12,387 clips",12387],
-    ["Vertical component zaroori","12,368 traces · 7,447 events",12368]
+    ["Clips mile (PNWstore 11,920 + EarthScope 1,132 + CC.SEP 401)","13,422 clips · 385 abhi bhi missing",13422],
+    ["Har station pe sirf pehla arrival","12,788 clips",12788],
+    ["Vertical component zaroori","12,769 traces · 7,513 events",12769]
   ];
   var fe=document.getElementById('funnel');
   F.forEach(function(r){
@@ -321,9 +407,14 @@ button:focus-visible{outline:3px solid var(--train);outline-offset:2px}
     document.getElementById(id).innerHTML=parts.map(function(p){return '<i style="width:'+(100*p[1]/tot)+'%;background:'+p[2]+'" title="'+p[0]+'"></i>'}).join('');
     document.getElementById(txt).textContent=parts.map(function(p){return p[0]+' '+p[1].toLocaleString('en-US')}).join(' · ');
   }
-  stack('srbar','srtxt',[["100 Hz",8231,"var(--train)"],["50 Hz",3793,"var(--val)"],["125 Hz",246,"var(--test)"],["40 Hz",79,"var(--label)"],["200 Hz",19,"var(--muted)"]]);
-  stack('cbar','ctxt',[["ZNE",6248,"var(--train)"],["Z only",5936,"var(--val)"],["ZN",184,"var(--test)"]]);
+  stack('srbar','srtxt',[["100 Hz",8632,"var(--train)"],["50 Hz",3793,"var(--val)"],["125 Hz",246,"var(--test)"],["40 Hz",79,"var(--label)"],["200 Hz",19,"var(--muted)"]]);
+  stack('cbar','ctxt',[["ZNE",6642,"var(--train)"],["Z only",5943,"var(--val)"],["ZN",184,"var(--test)"]]);
 
+
+  // 6. 786 breakdown
+  var M=[["CC.SEP se wapas mile",401,"var(--train)"],["Dono archives mein nahi",371,"var(--test)"],["Index mein hai, file khali",7,"var(--val)"],["Sirf doosre instrument (strain/accel)",7,"var(--muted)"]];
+  document.getElementById('m786').innerHTML=M.map(function(p){return '<i style="width:'+(100*p[1]/786)+'%;background:'+p[2]+'" title="'+p[0]+': '+p[1]+'"></i>'}).join('');
+  document.getElementById('m786leg').innerHTML=M.map(function(p){return '<span><i class="sw" style="background:'+p[2]+'"></i>'+p[0]+' <span class="mono">'+p[1]+'</span></span>'}).join('');
   // 5. pipeline
   var P=[
     ["Event stack","10.6%","Doosra train event baad mein overlay; dono onset label",0],
