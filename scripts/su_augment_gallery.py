@@ -61,7 +61,7 @@ for i in rng.choice(train, args.n, replace=False):
             snr_before.append(pre)
             snr_after.append(noise_step.snr_db_of(state['X'][0][0], int(on.min())))
     m = state['X'][1]
-    fired.update(m[A.AUGS])
+    fired.update(set(m[A.AUGS]))              # samples, not events: Gaps can fire twice
     on = m[A.ARR][(m[A.ARR] >= 0) & (m[A.ARR] < 12000)]
     if on.size:
         pos.append(on.min() / 100)
