@@ -23,9 +23,11 @@ Probabilities and ranges live in config/su_picker_augment.yaml.  Every step
 writes its name to metadata['_augs'] when it fires, which is what
 scripts/su_augment_gallery.py counts.
 """
+import os
 import zlib
 
 import numpy as np
+import pandas as pd
 import seisbench.generate as sbg
 import yaml
 from scipy.signal import butter, resample_poly, sosfiltfilt
@@ -65,7 +67,9 @@ class EventStack:
 
     Both onsets are labelled: the picker runs on sliding windows of continuous
     data, where each event's first arrival at the station is a target.
-    Synthetic, so kept rare.
+    Synthetic, so kept rare.  Donors come from clean_donors(): a donor's
+    pre-onset past lands inside the window, so any event there would be
+    presented unlabelled.
     """
 
     def __init__(self, dataset, train_idx, p=0.1, delay_s=(5.0, 90.0),
@@ -93,7 +97,11 @@ class EventStack:
                  * self.rng.uniform(*self.amp_ratio))
         y[x.std(axis=-1) == 0] = 0                    # keep missing components missing
         state_dict['X'] = (x + y.astype(x.dtype), metadata)
-        metadata[ARR] = np.sort(np.append(metadata[ARR], first + shift))
+        # the donor's own later su picks move with it and stay labelled
+        yarr = offset + np.array([int(ymeta['trace_first_arrival_sample'])]
+                                 + _other_arrivals(ymeta.get('trace_other_arrival_samples')))
+        yarr = yarr[(yarr >= 0) & (yarr < x.shape[-1])]
+        metadata[ARR] = np.sort(np.append(metadata[ARR], yarr))
         _mark(metadata, 'stack')
 
     @staticmethod
@@ -331,6 +339,59 @@ class TagIndex:
         metadata['_index'] = self.names.get(metadata.get('trace_name'))
 
 
+_BP_1_20 = butter(4, [1, 20], 'bandpass', fs=SR, output='sos')
+
+
+def donor_features(dataset, idx, pre_s=(118, 2), post_s=30):
+    """Pre-onset burst measures of each trace, for screening event_stack donors.
+
+    On the 1-20 Hz Z trace, a 2 s RMS envelope sampled every 1 s.  `burst` is
+    the envelope's peak over its median in the pre-onset span (pre_s[0] to
+    pre_s[1] s before the pick, which is where a stacked donor's past lands in
+    a 120 s window); `rel_amp` is that peak over the envelope peak in the
+    post_s s after the pick.  A donor with a big burst before its own pick
+    carries an event the stack would present as unlabelled.
+    """
+    rows = []
+    n = int(2 * SR)
+    for i in idx:
+        x, m = dataset.get_sample(int(i))
+        key = m.get('trace_name', str(i))
+        on = int(m['trace_first_arrival_sample'])
+        f = sosfiltfilt(_BP_1_20, x[0].astype(float))
+        env = np.sqrt(np.convolve(f ** 2, np.ones(n) / n, 'same'))
+        pre = env[max(on - int(pre_s[0] * SR), 0):on - int(pre_s[1] * SR):int(SR)]
+        post = env[on - int(SR):on + int(post_s * SR):int(SR)]
+        med = float(np.median(pre)) if pre.size else 0.0
+        peak = float(pre.max()) if pre.size else 0.0
+        top = float(post.max()) if post.size else 0.0
+        rows.append((int(i), key, peak / med if med > 0 else np.inf,
+                     peak / top if top > 0 else np.inf))
+    return pd.DataFrame(rows, columns=['index', 'trace_name', 'burst', 'rel_amp'])
+
+
+def clean_donors(dataset, idx, burst=3.0, rel_amp=0.2, cache=None):
+    """Train indices safe to stack: no pre-onset burst >= burst x median that is
+    also >= rel_amp of the onset peak.  Flat or empty traces are dropped too.
+    Features are cached by trace_name, so the cache survives a filtered
+    dataset (thresholds are applied after, so they can change)."""
+    idx = np.asarray(idx)
+    names = dataset.metadata.trace_name.to_numpy()[idx]
+    f = None
+    if cache and os.path.exists(cache):
+        f = pd.read_csv(cache).set_index('trace_name')
+        if not set(names) <= set(f.index):
+            f = None
+    if f is None:
+        f = donor_features(dataset, idx).set_index('trace_name')
+        if cache:
+            f.to_csv(cache)
+    f = f.loc[names].assign(index=idx).set_index('index')
+    bad = ((f.burst >= burst) & (f.rel_amp >= rel_amp)) | ~np.isfinite(f.burst) \
+        | ~np.isfinite(f.rel_amp)
+    return f.index[~bad].to_numpy()
+
+
 def noise_bank(metadata):
     """Train traces per (network, station).  Only train: val/test never leak in."""
     train = metadata[metadata.split == 'train']
@@ -359,13 +420,19 @@ def build_pipeline(dataset, split, cfg, seed=None):
     a = cfg['augment']
     meta = dataset.metadata
     train_idx = meta.index[meta.split == 'train'].to_numpy()
+    scr = a['event_stack'].get('donor_screen', {})
+    cache = scr.get('cache')
+    if cache and not os.path.isabs(cache):
+        cache = os.path.join(str(dataset.path), cache)
+    donors = clean_donors(dataset, train_idx, scr.get('burst', 3.0),
+                          scr.get('rel_amp', 0.2), cache)
     noise = RealNoise(dataset, noise_bank(meta), p=a['real_noise']['p'],
                       snr_db=tuple(a['real_noise']['snr_db']),
                       noise_gap_s=w['noise_gap_s'], rng=rng)
     return [
         TagIndex(dataset),
         CollectArrivals(),
-        EventStack(dataset, train_idx, p=a['event_stack']['p'],
+        EventStack(dataset, donors, p=a['event_stack']['p'],
                    delay_s=tuple(a['event_stack']['delay_s']),
                    amp_ratio=tuple(a['event_stack']['amp_ratio']), rng=rng),
         KeepClip(noise),

@@ -21,6 +21,7 @@ import seisbench.data as sbd                          # noqa: E402
 from scipy.signal import butter, sosfiltfilt          # noqa: E402
 
 from surfcat.pick import augment as A                 # noqa: E402
+from surfcat.pick.training_set import load_dataset    # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -30,8 +31,7 @@ ap.add_argument('--seed', type=int, default=0)
 args = ap.parse_args()
 
 cfg = A.load_config(os.path.join(REPO, 'config', 'su_picker_augment.yaml'))
-d = sbd.WaveformDataset(os.path.join(REPO, 'data', 'su_picker_v1'),
-                        sampling_rate=100, component_order='ZNE')
+d = load_dataset()                                    # minus QC drops
 meta = d.metadata
 train = meta.index[meta.split == 'train'].to_numpy()
 rng = np.random.default_rng(args.seed)

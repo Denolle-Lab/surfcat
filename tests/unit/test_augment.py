@@ -1,4 +1,6 @@
 """Augmentations on synthetic clips: labels follow the onset, nothing leaks."""
+import os
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -144,6 +146,30 @@ def test_event_stack_labels_both_onsets():
     assert list(s['X'][1][A.ARR]) == [PICK_SAMPLE, PICK_SAMPLE + 2000]
 
 
+def test_event_stack_keeps_donor_extra_picks_labelled():
+    rng = np.random.default_rng(6)
+    dm = meta(trace_other_arrival_samples=str(PICK_SAMPLE + 1500))
+    ds = type('D', (), {'get_sample': lambda self, i: (clip(seed=9), dict(dm))})()
+    s = run([A.CollectArrivals(), A.EventStack(ds, [0], p=1.0, delay_s=(20, 20), rng=rng)],
+            clip(), meta())
+    assert list(s['X'][1][A.ARR]) == [PICK_SAMPLE, PICK_SAMPLE + 2000, PICK_SAMPLE + 3500]
+
+
+def test_clean_donors_drops_pre_onset_burst(tmp_path):
+    clean = clip(seed=1)
+    dirty = clip(seed=2)
+    t = np.arange(800)
+    dirty[:, PICK_SAMPLE - 5000:PICK_SAMPLE - 4200] += 6 * np.sin(2 * np.pi * 5 * t / SR)
+    flat = np.zeros_like(clean)
+    xs = {0: clean, 1: dirty, 2: flat}
+    ds = type('D', (), {'get_sample': lambda self, i: (xs[i], meta(trace_name=f'b${i}')),
+                        'metadata': pd.DataFrame({'trace_name': [f'b${i}' for i in xs]})})()
+    cache = str(tmp_path / 'screen.csv')
+    assert list(A.clean_donors(ds, [0, 1, 2], cache=cache)) == [0]
+    # cached features, new thresholds: a loose screen lets the dirty donor back in
+    assert list(A.clean_donors(ds, [0, 1, 2], rel_amp=5.0, cache=cache)) == [0, 1]
+
+
 @pytest.mark.parametrize('native', [50.0, 40.0, 125.0, 200.0])
 def test_to_grid_keeps_onset_at_pick_sample(native):
     """The sampling-rate bug: the onset must land on the 100 Hz pick sample."""
@@ -158,3 +184,15 @@ def test_to_grid_keeps_onset_at_pick_sample(native):
     step = int(np.argmax(np.diff(grid[0]))) + 1
     assert sr == native and gap < 0.001
     assert abs(step - PICK_SAMPLE) <= 2
+
+
+def test_load_dataset_drops_excluded_and_reads_by_position(tmp_path):
+    from surfcat.pick.training_set import DATASET, EXCLUDE, load_dataset
+    if not os.path.exists(os.path.join(DATASET, 'metadata.csv')):
+        pytest.skip('dataset not built')
+    drop = set(pd.read_csv(EXCLUDE).trace_name_original)
+    d = load_dataset()
+    assert not set(d.metadata.trace_name_original) & drop
+    for i in [0, len(d) // 2, len(d) - 1]:
+        _, m = d.get_sample(i)
+        assert m['trace_name_original'] == d.metadata.trace_name_original[i]

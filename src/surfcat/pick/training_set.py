@@ -45,6 +45,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
 CLIPS = '/home/ak287/phasenet-retrain/data/su_waveforms'
 SPLIT = os.path.join(REPO, 'splits', 'su_picker_v1.csv')
+EXCLUDE = os.path.join(REPO, 'splits', 'su_picker_v1_exclude.csv')
+DATASET = os.path.join(REPO, 'data', 'su_picker_v1')
 
 SR = 100.0
 PRE_S = 180.0
@@ -120,6 +122,28 @@ def _load(args):
                        trace_gap_fraction=round(float(gap), 4),
                        trace_channel_codes=','.join(sorted({tr.stats.channel for tr in st})),
                        trace_start_time=str(t0))), None
+
+
+def load_dataset(path=DATASET, exclude=EXCLUDE, **kw):
+    """The stored dataset minus the traces in `exclude` (QC drops, e.g. late picks).
+
+    The split stays frozen; QC works on traces.  SeisBench's filter() keeps the
+    old index labels while get_sample() reads by position, so the index is
+    reset here: afterwards metadata.index is the get_sample() position.
+    """
+    import seisbench.data as sbd
+    kw = {'sampling_rate': 100, 'component_order': COMPONENTS, **kw}
+    d = sbd.WaveformDataset(path, **kw)
+    if exclude:
+        drop = set(pd.read_csv(exclude).trace_name_original)
+        names = d.metadata.trace_name_original
+        assert names.is_unique and drop <= set(names), 'exclude list does not match dataset'
+        d.filter(~names.isin(drop).to_numpy(), inplace=True)
+        d._metadata = d._metadata.reset_index(drop=True)
+        d._rebuild_metadata_cache()
+        d._build_trace_name_to_idx_dict()
+    assert (d.metadata.index == np.arange(len(d))).all()
+    return d
 
 
 def build_metadata(clips, sp, split):

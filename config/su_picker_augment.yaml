@@ -16,6 +16,10 @@ augment:
     p: 0.1
     delay_s: [5, 90]
     amp_ratio: [0.3, 3.0]
+    donor_screen:        # drop donors with an unlabelled burst before their pick
+      burst: 3.0         # pre-onset envelope peak / its median
+      rel_amp: 0.2       # ... and that peak / onset peak (0-30 s after pick)
+      cache: donor_screen.csv   # inside the dataset dir (gitignored)
   real_noise:            # same-station pre-pick noise; only lowers SNR
     p: 0.3
     snr_db: [-5, 20]
