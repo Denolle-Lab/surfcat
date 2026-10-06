@@ -59,10 +59,10 @@ for a, (i, row) in zip(axs, sel.iterrows()):
     a.set_ylim(-lim, lim)
     a.set_yticks([])
     a.set_title(f'{meta.trace_name_original[i]}  ·  burst {row.burst:.1f}×  ·  '
-                f'onset ke {row.rel_amp:.2f}× jitna', fontsize=8)
+                f'{row.rel_amp:.2f}× the onset peak', fontsize=8)
 axs[-1].set_xlim(-125, 35)
-axs[-1].set_xlabel('su pick se time (s)  ·  sirf Z, 1–20 Hz  ·  peela = pick se 118–2 s pehle, '
-                   'jo stack hone pe window mein aata hai  ·  laal = su pick')
+axs[-1].set_xlabel('time from su pick (s)  ·  Z only, 1–20 Hz  ·  shaded = 118–2 s before the pick, '
+                   'which lands in the window when stacked  ·  red = su pick')
 out = os.path.join(REPO, 'docs', 'figures', 'aug_stack_rejected.png')
 fig.savefig(out)
 print('wrote', out)
