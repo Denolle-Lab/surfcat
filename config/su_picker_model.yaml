@@ -1,0 +1,26 @@
+# Model and training for the su first-arrival picker (src/surfcat/pick/train.py).
+# Augmentation lives in su_picker_augment.yaml.
+
+model:                   # SuSpecPicker (src/surfcat/pick/model.py)
+  n_fft: 128             # 1.28 s STFT window, 0.78 Hz bins
+  hop: 10                # 0.1 s time step
+  fmin: 1.0              # common band of EHZ and HHZ; no response removal (2026-09-30)
+  fmax: 20.0
+  enc_filters: [16, 32, 64]
+  unet_filters: [64, 96, 128, 160]
+  kernel_size: 7
+  gru: 96
+
+train:
+  batch_size: 64
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  epochs: 100
+  patience: 15           # epochs without a dev-score improvement before stopping
+  eq_peak_weight: 0.0    # weight of eq_peak_loss in the loss and the dev score (0 = v1/v2 behaviour)
+  workers: 16
+  seed: 0
+
+eval:                    # dev metrics each epoch, one pick per window (max of P)
+  threshold: 0.3
+  tolerance_s: 2.0       # picks are whole seconds; emergent onsets

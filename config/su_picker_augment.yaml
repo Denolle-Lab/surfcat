@@ -9,17 +9,26 @@ window:
   noise_gap_s: 10        # noise windows end this long before any su arrival
 
 label:
-  sigma_s: 0.5           # picks are whole seconds; su onsets are emergent
+  shape: gaussian        # gaussian | triangle (train.py --label-shape overrides)
+  sigma_s: 0.5           # gaussian; picks are whole seconds; su onsets are emergent
+  half_width_s: 1.2      # triangle; same FWHM as the sigma 0.5 s gaussian
 
 augment:
   event_stack:           # second train event overlaid later; both labelled
     p: 0.1
     delay_s: [5, 90]
     amp_ratio: [0.3, 3.0]
+    taper_s: 5           # half-Hann fade on the donor's clip edges (no step in noise level)
     donor_screen:        # drop donors with an unlabelled burst before their pick
       burst: 3.0         # pre-onset envelope peak / its median
       rel_amp: 0.2       # ... and that peak / onset peak (0-30 s after pick)
       cache: donor_screen.csv   # inside the dataset dir (gitignored)
+  earthquake:            # same-station ComCat earthquakes the picker must NOT pick
+    bank: data/eq_bank/eq_bank_v1   # src/surfcat/pick/eq_bank.py; train split only
+    p_negative: 0.1      # window swapped for an earthquake window, label all zero
+    p_overlay: 0.2       # earthquake added to an su window, only the su onset labelled
+    amp_ratio: [0.3, 3.0]  # earthquake / su onset Z RMS, log-uniform
+    guard_s: 3           # earthquake P never this close to an su onset
   real_noise:            # same-station pre-pick noise; only lowers SNR
     p: 0.3
     snr_db: [-5, 20]

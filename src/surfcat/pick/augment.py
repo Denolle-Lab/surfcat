@@ -7,7 +7,8 @@ into seisbench.generate.GenericGenerator unchanged.
 
 Order matters and is fixed by build_pipeline():
 
-    arrivals -> event stacking -> window -> real noise -> bandwidth
+    arrivals -> event stacking -> window -> earthquake (negative / overlay)
+    -> real noise -> bandwidth
     -> component dropout -> gaps -> polarity/gain -> normalise -> label
 
 Stacking happens on the full clip so the stacked onset can land anywhere;
@@ -70,12 +71,18 @@ class EventStack:
     Synthetic, so kept rare.  Donors come from clean_donors(): a donor's
     pre-onset past lands inside the window, so any event there would be
     presented unlabelled.
+
+    The shifted donor starts (or ends) mid-clip.  A hard edge there is a step
+    in the noise level, which shows up as a broadband stripe in the
+    spectrogram that the picker could take for an onset, so the donor is
+    faded in and out over taper_s with a half-Hann ramp.
     """
 
     def __init__(self, dataset, train_idx, p=0.1, delay_s=(5.0, 90.0),
-                 amp_ratio=(0.3, 3.0), rng=None):
+                 amp_ratio=(0.3, 3.0), taper_s=5.0, rng=None):
         self.dataset, self.train_idx, self.p = dataset, np.asarray(train_idx), p
         self.delay_s, self.amp_ratio = delay_s, amp_ratio
+        self.taper = int(taper_s * SR)
         self.rng = rng or np.random.default_rng()
 
     def __call__(self, state_dict):
@@ -93,6 +100,7 @@ class EventStack:
             y[:, :offset] = 0
         else:
             y[:, offset:] = 0
+        self._fade(y, max(offset, 0), y.shape[-1] + min(offset, 0))
         y = y * (self._rms(x, first) / max(self._rms(y, first + shift), 1e-12)
                  * self.rng.uniform(*self.amp_ratio))
         y[x.std(axis=-1) == 0] = 0                    # keep missing components missing
@@ -103,6 +111,17 @@ class EventStack:
         yarr = yarr[(yarr >= 0) & (yarr < x.shape[-1])]
         metadata[ARR] = np.sort(np.append(metadata[ARR], yarr))
         _mark(metadata, 'stack')
+
+    def _fade(self, y, a, b):
+        """Half-Hann ramps on the donor's edges at samples a and b (in place)."""
+        n = min(self.taper, (b - a) // 2)
+        if n < 1:
+            return
+        ramp = 0.5 - 0.5 * np.cos(np.pi * np.arange(n) / n)
+        if a > 0:
+            y[:, a:a + n] *= ramp
+        if b < y.shape[-1]:
+            y[:, b - n:b] *= ramp[::-1]
 
     @staticmethod
     def _rms(x, onset, n=int(5 * SR)):
@@ -216,6 +235,199 @@ class RealNoise:
         _mark(metadata, 'real_noise')
 
 
+def eq_slice(y, k, windowlen, p_sample):
+    """Window of an earthquake-bank clip with the predicted P at window sample k.
+
+    The bank clip has p_sample of data before P and the rest after, so k is
+    limited to [p_sample + windowlen - len(clip), p_sample]: a k below 0 puts
+    the P before the window (S or coda only)."""
+    start = p_sample - k
+    return y[:, start:start + windowlen].astype(float)
+
+
+def eq_k_range(n_clip, windowlen, p_sample, min_k_s=-30.0):
+    return max(int(min_k_s * SR), p_sample + windowlen - n_clip), p_sample
+
+
+def eq_bank_by_station(metadata, split='train'):
+    m = metadata[metadata.split == split]
+    return {k: g.index.to_numpy()
+            for k, g in m.groupby(['station_network_code', 'station_code'])}
+
+
+class EqWindow:
+    """Crop an earthquake-bank sample to a window with no su onset.
+
+    For evaluating on the bank itself (dev eq_fp): the P position is drawn
+    from eq_k_range, fixed per trace when deterministic."""
+
+    def __init__(self, windowlen=12000, deterministic=True, rng=None):
+        self.windowlen, self.deterministic = windowlen, deterministic
+        self.rng = rng or np.random.default_rng()
+
+    def __call__(self, state_dict):
+        y, metadata = state_dict['X']
+        rng = (np.random.default_rng(_trace_seed(metadata)) if self.deterministic
+               else self.rng)
+        p = int(metadata['trace_p_arrival_sample'])
+        k = int(rng.integers(*np.add(eq_k_range(y.shape[-1], self.windowlen, p), (0, 1))))
+        state_dict['X'] = (eq_slice(y, k, self.windowlen, p).astype(y.dtype), metadata)
+        metadata[ARR] = np.array([], dtype=float)
+        metadata[AUGS] = ('eq_window',)
+        metadata['_eq_k'] = k
+
+
+class _EqSource:
+    """Draw an earthquake window from the bank, same station when possible."""
+
+    def __init__(self, bank, by_station, rng):
+        self.bank, self.by_station, self.rng = bank, by_station, rng
+        self.all = np.concatenate(list(by_station.values())) if by_station else np.array([])
+
+    def draw(self, metadata, windowlen):
+        key = (metadata['station_network_code'], metadata['station_code'])
+        pool = self.by_station.get(key)
+        if pool is None or not len(pool):
+            pool = self.all
+        y, ymeta = self.bank.get_sample(int(self.rng.choice(pool)))
+        p = int(ymeta['trace_p_arrival_sample'])
+        return y, ymeta, p
+
+
+class EqNegative:
+    """Swap the window for an earthquake window with no su onset (label all zero).
+
+    Teaches the picker that an earthquake P or S is not an su first arrival.
+    Runs after OnsetWindow; the earthquake's P lands anywhere from 30 s before
+    the window to 90 s into it, so P-only, P+S and S/coda-only windows all
+    occur."""
+
+    def __init__(self, bank, by_station, p=0.1, rng=None):
+        self.p = p
+        self.rng = rng or np.random.default_rng()
+        self.src = _EqSource(bank, by_station, self.rng)
+
+    def __call__(self, state_dict):
+        if self.rng.random() >= self.p or not len(self.src.all):
+            return
+        x, metadata = state_dict['X']
+        y, ymeta, p = self.src.draw(metadata, x.shape[-1])
+        k = int(self.rng.integers(*np.add(eq_k_range(y.shape[-1], x.shape[-1], p), (0, 1))))
+        state_dict['X'] = (eq_slice(y, k, x.shape[-1], p).astype(x.dtype), metadata)
+        metadata[ARR] = np.array([], dtype=float)
+        metadata['trace_sampling_rate_native_hz'] = ymeta.get('trace_sampling_rate_native_hz', SR)
+        metadata['_eq_k'] = k
+        _mark(metadata, 'eq_negative')
+
+
+class EqOverlay:
+    """Add an earthquake to a window that has an su onset; only the su onset is labelled.
+
+    The earthquake P lands anywhere from 30 s before the window to 90 s into
+    it, but never within guard_s of an su onset (the label there would be
+    ambiguous).  Amplitude: Z RMS of the 10 s after the earthquake P is
+    amp_ratio x the Z RMS of the 5 s after the su onset (log-uniform), so the
+    earthquake is sometimes much bigger than the su event.  Components missing
+    in the su window stay missing.
+
+    max_noise_ratio caps the scale so the earthquake clip's own pre-P noise
+    (1-20 Hz Z RMS) is at most that multiple of the su window's noise; 1.0
+    raises the noise floor by at most 3 dB.  Without it, noisy bank clips
+    scaled up bury the labelled su onset (scripts/su_eq_overlay_noise.py).
+    None leaves the scale uncapped (v2-v4 behaviour)."""
+
+    def __init__(self, bank, by_station, p=0.2, amp_ratio=(0.3, 3.0), guard_s=3.0,
+                 rng=None, tries=5, max_noise_ratio=None):
+        self.p, self.amp_ratio, self.guard = p, amp_ratio, int(guard_s * SR)
+        self.max_noise_ratio = max_noise_ratio
+        self.rng = rng or np.random.default_rng()
+        self.src, self.tries = _EqSource(bank, by_station, self.rng), tries
+
+    @staticmethod
+    def _rms(z, a, n):
+        seg = z[max(a, 0):max(a + n, 0)]
+        return float(np.sqrt(np.mean(seg.astype(float) ** 2))) if seg.size else 0.0
+
+    def __call__(self, state_dict):
+        if self.rng.random() >= self.p or not len(self.src.all):
+            return
+        x, metadata = state_dict['X']
+        n = x.shape[-1]
+        onsets = metadata[ARR][(metadata[ARR] >= 0) & (metadata[ARR] < n)]
+        if onsets.size == 0:
+            return
+        y, ymeta, p = self.src.draw(metadata, n)
+        lo, hi = eq_k_range(y.shape[-1], n, p)
+        for _ in range(self.tries):
+            k = int(self.rng.integers(lo, hi + 1))
+            if np.all(np.abs(onsets - k) > self.guard):
+                break
+        else:
+            return
+        e = eq_slice(y, k, n, p)
+        e_amp = self._rms(e[0], k, int(10 * SR)) if k >= 0 else self._rms(e[0], 0, int(10 * SR))
+        su_amp = self._rms(x[0], int(onsets.min()), int(5 * SR))
+        if e_amp == 0 or su_amp == 0:
+            return
+        ratio = np.exp(self.rng.uniform(*np.log(self.amp_ratio)))
+        scale = su_amp / e_amp * ratio
+        if self.max_noise_ratio is not None:
+            eq_noise = band_rms(y[0, max(p - int(60 * SR), 0):p - int(2 * SR)])
+            su_noise = noise_floor(x[0], int(onsets.min()))
+            if eq_noise > 0 and su_noise > 0 and scale * eq_noise > self.max_noise_ratio * su_noise:
+                scale = self.max_noise_ratio * su_noise / eq_noise
+                metadata['_eq_capped'] = True
+        e *= scale
+        e[x.std(axis=-1) == 0] = 0
+        state_dict['X'] = ((x + e).astype(x.dtype), metadata)
+        metadata['_eq_k'], metadata['_eq_ratio'], metadata['_eq_scale'] = k, ratio, scale
+        _mark(metadata, 'eq_overlay')
+
+
+_BAND = butter(4, [1.0, 20.0], 'bandpass', fs=SR, output='sos')
+
+
+def band_rms(z):
+    """RMS of z in 1-20 Hz, the model's band (0 for a segment too short to filter)."""
+    z = np.asarray(z, dtype=float)
+    if z.size < 100:
+        return 0.0
+    return float(np.sqrt(np.mean(sosfiltfilt(_BAND, z - z.mean()) ** 2)))
+
+
+def noise_floor(z, onset, pre_s=30.0, gap_s=3.0, min_s=5.0):
+    """1-20 Hz noise RMS before an onset: pre_s to gap_s before it, or, when
+    the window holds less than min_s of that, the 10th percentile of 2 s block
+    RMS over the whole window."""
+    a, b = max(onset - int(pre_s * SR), 0), onset - int(gap_s * SR)
+    if b - a >= int(min_s * SR):
+        return band_rms(z[a:b])
+    f = sosfiltfilt(_BAND, np.asarray(z, dtype=float) - np.mean(z))
+    blk = int(2 * SR)
+    r = np.sqrt((f[:f.size // blk * blk].reshape(-1, blk) ** 2).mean(1))
+    return float(np.percentile(r, 10)) if r.size else 0.0
+
+
+def eq_penalty_mask(metadata, n, guard_s=3.0, pre_s=2.0):
+    """(n,) bool: samples where any first-arrival probability is a false pick
+    on an earthquake (train.py's eq peak loss).
+
+    Earthquake-only windows (eq_negative, eq_window): the whole window.
+    eq_overlay: from pre_s before the earthquake P (window start if the P is
+    before it) to the window end, minus guard_s around every labelled su
+    arrival.  Any other window: all False."""
+    mask = np.zeros(n, dtype=bool)
+    augs = metadata.get(AUGS, ())
+    if 'eq_negative' in augs or 'eq_window' in augs:
+        mask[:] = True
+    elif 'eq_overlay' in augs:
+        mask[max(int(metadata['_eq_k'] - pre_s * SR), 0):] = True
+        g = int(guard_s * SR)
+        for a in metadata.get(ARR, ()):
+            mask[max(int(a) - g, 0):max(int(a) + g + 1, 0)] = False
+    return mask
+
+
 class KeepClip:
     """Hold the full clip for RealNoise's own-clip fallback, before windowing."""
 
@@ -308,24 +520,58 @@ class PolarityGain:
 
 
 class FirstArrivalLabeller:
-    """Two output channels: first arrival (Gaussian per onset) and noise = 1 - it.
+    """Two output channels: first arrival (one peak per onset) and noise = 1 - it.
 
-    sigma_s is wider than PhaseNet's 0.1 s: the analyst picks are stored to
-    the whole second, and su onsets are emergent.
+    With eq_class, a third channel marks the earthquake P (metadata '_eq_k',
+    set by EqNegative / EqOverlay / EqWindow) with a box from eq_pre_s before
+    it to eq_box_s after it, cosine-tapered at both ends.  The first arrival
+    wins where they overlap, and noise = 1 - first arrival - earthquake.
+    Channel order (P, noise, E) keeps noise at index 1.
+
+    shape 'gaussian' uses sigma_s; 'triangle' rises linearly to 1 at the onset
+    over half_width_s.  The default half_width_s = 1.2 s gives the triangle
+    the same full width at half maximum as the sigma_s = 0.5 s Gaussian, so the
+    two shapes can be compared at equal width.  Both are wider than PhaseNet's
+    0.1 s: the analyst picks are stored to the whole second, and su onsets are
+    emergent.
     """
 
-    def __init__(self, sigma_s=0.5, key=('X', 'y')):
-        self.sigma = sigma_s * SR
-        self.key = key
+    SHAPES = ('gaussian', 'triangle')
+
+    def __init__(self, sigma_s=0.5, shape='gaussian', half_width_s=1.2, key=('X', 'y'),
+                 eq_class=False, eq_pre_s=0.5, eq_box_s=5.0, eq_taper_s=1.0):
+        self.eq_class = eq_class
+        self.eq_pre, self.eq_box, self.eq_taper = eq_pre_s * SR, eq_box_s * SR, eq_taper_s * SR
+        if shape not in self.SHAPES:
+            raise ValueError(f'label shape {shape!r} not in {self.SHAPES}')
+        self.shape, self.key = shape, key
+        self.sigma, self.half_width = sigma_s * SR, half_width_s * SR
+        self.reach = 4 * self.sigma if shape == 'gaussian' else self.half_width
 
     def __call__(self, state_dict):
         x, metadata = state_dict[self.key[0]]
         t = np.arange(x.shape[-1])
         p = np.zeros(x.shape[-1])
         for a in metadata[ARR]:
-            if -4 * self.sigma < a < x.shape[-1] + 4 * self.sigma:
-                p = np.maximum(p, np.exp(-0.5 * ((t - a) / self.sigma) ** 2))
-        state_dict[self.key[1]] = (np.stack([p, 1 - p]).astype(np.float32), metadata)
+            if -self.reach < a < x.shape[-1] + self.reach:
+                if self.shape == 'gaussian':
+                    q = np.exp(-0.5 * ((t - a) / self.sigma) ** 2)
+                else:
+                    q = np.clip(1 - np.abs(t - a) / self.half_width, 0, None)
+                p = np.maximum(p, q)
+        if not self.eq_class:
+            state_dict[self.key[1]] = (np.stack([p, 1 - p]).astype(np.float32), metadata)
+            return
+        e = np.zeros(x.shape[-1])
+        k = metadata.get('_eq_k')
+        if k is not None and ('eq_negative' in metadata.get(AUGS, ())
+                              or 'eq_overlay' in metadata.get(AUGS, ())
+                              or 'eq_window' in metadata.get(AUGS, ())):
+            a, b = k - self.eq_pre, k + self.eq_box
+            ramp = lambda d: 0.5 - 0.5 * np.cos(np.pi * np.clip(d / self.eq_taper, 0, 1))
+            e = np.minimum(ramp(t - a + self.eq_taper), ramp(b - t))
+            e = np.minimum(e, 1 - p)
+        state_dict[self.key[1]] = (np.stack([p, 1 - p - e, e]).astype(np.float32), metadata)
 
 
 class TagIndex:
@@ -404,13 +650,26 @@ def load_config(path):
         return yaml.safe_load(f)
 
 
-def build_pipeline(dataset, split, cfg, seed=None):
-    """Augmentation list for a GenericGenerator over `dataset` (full, unsplit)."""
+def labeller(lab):
+    return FirstArrivalLabeller(sigma_s=lab['sigma_s'], shape=lab.get('shape', 'gaussian'),
+                                half_width_s=lab.get('half_width_s', 1.2),
+                                eq_class=lab.get('eq_class', False),
+                                eq_pre_s=lab.get('eq_pre_s', 0.5),
+                                eq_box_s=lab.get('eq_box_s', 5.0),
+                                eq_taper_s=lab.get('eq_taper_s', 1.0))
+
+
+def build_pipeline(dataset, split, cfg, seed=None, eq_bank=None):
+    """Augmentation list for a GenericGenerator over `dataset` (full, unsplit).
+
+    eq_bank (eq_bank.load_bank()) enables the earthquake steps when
+    cfg['augment']['earthquake'] has non-zero p; train draws only from the
+    bank's train split."""
     rng = np.random.default_rng(seed)
     w, lab = cfg['window'], cfg['label']
     window_len = int(w['length_s'] * SR)
     tail = [sbg.Normalize(demean_axis=-1, amp_norm_axis=-1, amp_norm_type='std'),
-            FirstArrivalLabeller(sigma_s=lab['sigma_s']),
+            labeller(lab),
             sbg.ChangeDtype(np.float32)]
     if split != 'train':
         return [CollectArrivals(),
@@ -429,15 +688,25 @@ def build_pipeline(dataset, split, cfg, seed=None):
     noise = RealNoise(dataset, noise_bank(meta), p=a['real_noise']['p'],
                       snr_db=tuple(a['real_noise']['snr_db']),
                       noise_gap_s=w['noise_gap_s'], rng=rng)
+    eq_steps, eq = [], a.get('earthquake', {})
+    if eq_bank is not None and (eq.get('p_negative', 0) or eq.get('p_overlay', 0)):
+        by_sta = eq_bank_by_station(eq_bank.metadata, 'train')
+        eq_steps = [EqNegative(eq_bank, by_sta, p=eq.get('p_negative', 0), rng=rng),
+                    EqOverlay(eq_bank, by_sta, p=eq.get('p_overlay', 0),
+                              amp_ratio=tuple(eq.get('amp_ratio', (0.3, 3.0))),
+                              guard_s=eq.get('guard_s', 3.0), rng=rng,
+                              max_noise_ratio=eq.get('max_noise_ratio'))]
     return [
         TagIndex(dataset),
         CollectArrivals(),
         EventStack(dataset, donors, p=a['event_stack']['p'],
                    delay_s=tuple(a['event_stack']['delay_s']),
-                   amp_ratio=tuple(a['event_stack']['amp_ratio']), rng=rng),
+                   amp_ratio=tuple(a['event_stack']['amp_ratio']),
+                   taper_s=a['event_stack'].get('taper_s', 5.0), rng=rng),
         KeepClip(noise),
         OnsetWindow(window_len, int(w['margin_s'] * SR), p_noise=w['p_noise'],
                     noise_gap_s=w['noise_gap_s'], rng=rng),
+        *eq_steps,
         noise,
         BandwidthSim(p=a['bandwidth']['p'], rates=tuple(a['bandwidth']['rates_hz']), rng=rng),
         ComponentDropout(p=a['component_dropout']['p'], rng=rng),
@@ -445,3 +714,12 @@ def build_pipeline(dataset, split, cfg, seed=None):
         PolarityGain(p_flip=a['polarity_gain']['p_flip'],
                      gain_db=tuple(a['polarity_gain']['gain_db']), rng=rng),
     ] + tail
+
+
+def build_eq_eval_pipeline(cfg):
+    """Fixed earthquake windows from the bank's dev split, for dev eq_fp."""
+    w, lab = cfg['window'], cfg['label']
+    return [EqWindow(int(w['length_s'] * SR), deterministic=True),
+            sbg.Normalize(demean_axis=-1, amp_norm_axis=-1, amp_norm_type='std'),
+            labeller(lab),
+            sbg.ChangeDtype(np.float32)]
