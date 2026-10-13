@@ -190,7 +190,7 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
   <h1>SU Picker: from data to the v4 test result</h1>
   <p class="lede">A picker for surface events (rockfalls, avalanches, debris flows, lahars) at Cascades volcanoes, trained only on our own data (no outside pre-trained weights). It reads a 3-component waveform, turns it into a spectrogram inside the model, and marks where an su event starts. It also learns to say "this is an earthquake, not su". This page covers the whole path: the data, the model, the four model versions, the earthquake problem, the final test and every missed event.</p>
   <nav class="toc" aria-label="Sections">
-    <a href="#how">how it works</a><a href="#data">data</a><a href="#arch">architecture</a><a href="#versions">v1 → v4</a><a href="#training">training runs</a><a href="#eq">earthquakes</a><a href="#baselines">PhaseNet</a><a href="#eqlike">eq-like su</a><a href="#seam">seam fix</a><a href="#test">test</a><a href="#misses">misses</a><a href="#eqcap">eq noise cap</a><a href="#trdiag">training diagnosis</a><a href="#aug3">training data</a><a href="#oct7">7 Oct items</a><a href="#eqcheck">eq-like check + clean retrain</a><a href="#augtest">augmented test</a><a href="#xvolc">Rainier vs all volcanoes</a><a href="#next">next</a>
+    <a href="#how">how it works</a><a href="#data">data</a><a href="#arch">architecture</a><a href="#versions">v1 → v4</a><a href="#training">training runs</a><a href="#eq">earthquakes</a><a href="#baselines">PhaseNet</a><a href="#eqlike">eq-like su</a><a href="#seam">seam fix</a><a href="#test">test</a><a href="#misses">misses</a><a href="#eqcap">eq noise cap</a><a href="#trdiag">training diagnosis</a><a href="#aug3">training data</a><a href="#oct7">7 Oct items</a><a href="#eqcheck">eq-like check + clean retrain</a><a href="#augtest">augmented test</a><a href="#xvolc">Rainier vs all volcanoes</a><a href="#xloc">location</a><a href="#next">next</a>
   </nav>
 </header>
 
@@ -214,6 +214,7 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
     <div class="step"><span class="pill ok">done</span><b>Augmented test</b><span>Test with training augmentation: all models −22 to −24 points, ranking unchanged (section 17)</span></div>
     <div class="step"><span class="pill ok">kept</span><b>Mixed eq + su training</b><span>v3 and v4 keep training on su plus the earthquake bank (Marine, 12 Oct)</span></div>
     <div class="step"><span class="pill ok">done</span><b>Rainier-only vs balanced</b><span>12 runs, Rainier-matched aug + augmented dev: tie on Rainier at matched false picks, balanced much better elsewhere (section 18)</span></div>
+    <div class="step"><span class="pill ok">done</span><b>Deploy + locate</b><span>Balanced v3/v4 picks locate 40 ESEC events: median 2.0 km (analyst 1.8, env-loc 2.3, AmpLoc 1.9) (section 19)</span></div>
   </div>
 </section>
 
@@ -628,6 +629,8 @@ __MISSGALHTML__
     </div>
   </div>
   <ol class="next">
+    <li><div><b>Hold out events for the location settings.</b> <span class="muted">The velocity range and 20 km cutoff were tuned on the same ESEC events; confirm them on the 2024–2026 Rainier events (MORA database, NPS) or a split of ESEC.</span></div></li>
+    <li><div><b>Pick location with env-loc fallback.</b> <span class="muted">Flag pick locations with a large bootstrap spread and use env-loc there; then build AmpLoc corrections for St Helens and Hood.</span></div></li>
     <li><div><b>Choose the default: balanced v4 or balanced v3.</b> <span class="muted">Balanced training is settled (section 18). v4 has more recall on every volcano; v3 picks about half as many earthquakes. Marine's call, depending on how the picks will be used.</span></div></li>
     <li><div><b>Misclassified-event list for Marine, then PNSN</b> <span class="muted">(Marine, 12 Oct): the explosion, the two likely earthquakes, the 168 eq-like su picks and the timing misses, each with waveforms and QuakeXNet scores. Marine reviews first; only what she confirms goes to PNSN.</span></div></li>
     <li><div><b>Marine decides on the two likely earthquakes</b> <span class="muted">(Rainier 2013-01-26, MSH 2003-04-13, section 16). If they are earthquakes, drop them like the explosion; the retrain showed such small removals do not move recall.</span></div></li>
@@ -889,7 +892,7 @@ __MISSGALHTML__
 
 <!-- ===================== 13 OCT: RAINIER-ONLY VS BALANCED ===================== -->
 <section id="xvolc">
-  <div class="head"><div class="eyebrow">18 · Latest · 13 Oct</div><h2>Training on all volcanoes (balanced) matches Rainier-only on Rainier and generalizes better elsewhere</h2>
+  <div class="head"><div class="eyebrow">18 · 13 Oct</div><h2>Training on all volcanoes (balanced) matches Rainier-only on Rainier and generalizes better elsewhere</h2>
   <p class="muted">Marine (12 Oct): dev should have the same distribution as train, augmentation should be designed for the target (Mt Rainier), and we should build several models (Rainier-only and all volcanoes evenly balanced) and compare them across volcanoes. New Rainier-matched augmentation (<code>config/su_picker_augment_rainier.yaml</code>: second su event 2%, earthquake overlay 5%, earthquake swap 10%, real noise at 8–30 dB, resampling 5%, horizontals zeroed 10%; augmented windows with SNR &lt; 10 dB drop from 17.7% to 6.6%, Rainier's own clips are 3.7%). 12 runs from scratch: v3 and v4 × Rainier-only (3,058 train traces) or balanced (Rainier, St Helens, Newberry one third each) × seeds 0–2, all with augmented dev for checkpoint and threshold selection. Reference: the cleaned v3/v4 from section 16 (old augmentation, 2 seeds).</p></div>
   <p class="note"><b style="color:var(--fg)">How it is scored.</b> Same window scheme as section 17 (120 s windows scored alone), but with the Rainier augmentation, 3 augmented windows per test trace, each paired with its clean window. Threshold per model on augmented dev at ≤ 3 false picks/h: Rainier dev for the Rainier-only models, mean of Rainier, St Helens and Newberry dev for the rest. Hood has no train or dev data, so it is a fully unseen volcano for every model.</p>
   <div class="keys">
@@ -909,8 +912,142 @@ __MISSGALHTML__
   </ul>
 </section>
 
+<!-- ===================== 13 OCT: DEPLOY + LOCATION ===================== -->
+<style>
+.xl-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.xl-ctl select{font:500 .84rem var(--f-body);color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 8px;max-width:100%}
+.xl-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px}
+@media (max-width:860px){.xl-grid{grid-template-columns:1fr}}
+.xl-grid canvas{width:100%;display:block;border-radius:6px;background:var(--sunk)}
+.xl-read{font:500 .8rem/1.5 var(--f-mono);color:var(--fg);min-height:3em;border-left:3px solid var(--accent);padding-left:10px}
+.xl-meta{font-size:.82rem;color:var(--muted)}
+.xl-sw{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+</style>
+<section id="xloc">
+  <div class="head"><div class="eyebrow">19 · Latest · 13 Oct</div><h2>Deployed v3 and v4 locate surface events about as well as analyst picks</h2>
+  <p class="muted">Marine (13 Oct): deploy the two volcano-balanced models and test how well their picks locate events. PNSN publishes no su origins, so the reference is the IRIS Exotic Seismic Events Catalog (ESEC): 71 Pacific Northwest events since 2001 with a mapped source, of which 62 had picks at 4 or more stations within 40 km. Waveforms came from PNWstore (to 2022) and EarthScope (2023 on), 600 s around the ESEC start. Each model is the mean of its three seeds. Picks are located by an L1 grid search on the DEM surface (apparent velocity 1.5–3.5 km/s, stations within 20 km of the first-triggered ones, a pick more than 3 s off the fit is dropped). The same events are also located with env-loc (envelope cross-correlation) and, at Mount Rainier where station corrections exist, with AmpLoc (amplitude decay, 15 s windows).</p></div>
+  <div class="keys" id="xl-keys"></div>
+  <div class="cols">
+    <div class="card"><svg class="chart" id="c-xl-cdf" viewBox="0 0 480 300" role="img" aria-label="Share of events located within a given distance of the ESEC location, by method"></svg>
+      <div class="legend" id="xl-leg" style="margin-top:6px"></div></div>
+    <div class="card tw"><h3 style="margin-bottom:8px">Distance from the ESEC location</h3>
+      <table><thead><tr><th>Method</th><th class="r">Events</th><th class="r">Median km</th><th class="r">75th pct</th><th class="r">≤ 3 km</th><th class="r">≤ 5 km</th></tr></thead><tbody id="t-xl"></tbody></table>
+      <p class="muted tiny" style="margin-top:8px">Each method locates a different subset (analyst picks exist for 15 events; AmpLoc runs only at Rainier). Paired comparisons with v4 on shared events are in the findings below.</p></div>
+  </div>
+  <div class="card stage">
+    <div class="xl-ctl">
+      <label class="xl-meta" for="xl-ev">Event</label><select id="xl-ev"></select>
+      <button class="b play" id="xl-wave">▶ Wavefront</button>
+      <button class="b" id="xl-amp">▶ AmpLoc track</button>
+      <button class="b" id="xl-reset">Reset</button>
+    </div>
+    <div class="xl-grid" style="margin-top:12px">
+      <div><canvas id="xl-map" height="420" aria-label="Map of the event: stations, ESEC location and the five estimated locations"></canvas></div>
+      <div><canvas id="xl-rec" height="420" aria-label="Record section of the event with picks"></canvas></div>
+    </div>
+    <div class="xl-read" id="xl-read" aria-live="polite"></div>
+    <div class="legend" id="xl-mleg"></div>
+    <p class="muted tiny">Map: hillshade, 28 km across, centred on the ESEC location (gold star; ring = ESEC uncertainty; ▲ top / ✕ toe of the deposit where mapped). Triangles are stations with a pick; filled = used by the v4 location. <b>Wavefront</b> grows a circle from the v4 origin at its fitted speed while the record section's cursor runs; each station lights up at its v4 pick. <b>AmpLoc track</b> steps through AmpLoc's 15 s windows (6 Hz), so a moving flow draws its path. Record section: vertical 1–20 Hz, ordered by distance from the v4 location; tick colours as on the map, solid = pick used, dotted = candidate not used, grey dot = time predicted by the v4 fit.</p>
+  </div>
+  <ul class="find" id="xl-find">
+    <li><span class="pill ok">answer</span><div><b>v4 picks locate as well as analyst picks.</b> <span class="muted">On the 15 events with both, the median distance to ESEC is 1.8 km with v4 picks and 1.8 km with analyst picks; v4 is closer on 11 of 15. On the model picks' own stations they agree with analyst picks to about 0.5 s.</span></div></li>
+    <li><span class="pill ok">answer</span><div><b>v4 and v3 are within a few hundred metres of each other.</b> <span class="muted">Shared events: v4 2.0 km, v3 2.2 km (n 37). v3 has the shorter tail (75th percentile 3.4 vs 4.3 km), so neither model is clearly better for location.</span></div></li>
+    <li><span class="pill ok">comparable</span><div><b>Picks match env-loc and AmpLoc on median, and the three fail on different events.</b> <span class="muted">v4 vs env-loc on 33 shared events: 1.9 vs 2.2 km (v4 closer on 20). At Rainier, v4 vs AmpLoc on 21: 1.9 vs 1.7 km (AmpLoc closer on 13). On the 9 events where v4 picks miss by more than 5 km, mostly snow avalanches with slow-building onsets, env-loc located 5 and was closer on all 5.</span></div></li>
+    <li><span class="pill wip">use both</span><div><b>Slow-building onsets are where first-arrival location fails.</b> <span class="muted">On avalanches the onset grows over several seconds, picks scatter by 2–5 s across stations and the location runs off by 10–25 km. A practical rule: keep the pick location when its bootstrap spread is small, otherwise fall back to env-loc. That is the origin / centroid comparison already planned in the roadmap (stage 5d).</span></div></li>
+    <li><span class="pill wip">promising</span><div><b>AmpLoc tracks moving flows.</b> <span class="muted">Liberty Cap 2020: the first 15 s window sits 1.4 km from the mapped source, and the next four move about 4 km north-west, away from the summit, within 60 s (play the AmpLoc track). Its station corrections exist only for Rainier, so other volcanoes need corrections built from earthquake coda first.</span></div></li>
+    <li><span class="pill no">caveats</span><div><b>These numbers are a first estimate.</b> <span class="muted">The 1.5–3.5 km/s range and the 20 km station cutoff were chosen on these same events. ESEC gives one point per event (often the source area), with its own 0.1–1 km uncertainty, and the ten 2011 Nisqually events share one location. Several Rainier events are in the picker's training data. Carbon Glacier 2020 has an ESEC "top" 16 km from its location, a catalogue error, so top/toe distances are not used.</span></div></li></ul>
+</section>
+<script>
+const XLOC=__XLOC__;
+addEventListener('DOMContentLoaded',()=>{
+  const M=['a4','a3','analyst','enveloc','amploc'];
+  const COL={a4:'--v4',a3:'--gau',analyst:'--fg',enveloc:'--tri',amploc:'--w03'};
+  const col=m=>css(COL[m]);
+  const NS='http://www.w3.org/2000/svg';
+  const mk=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+  const S=XLOC.stats,L=XLOC.lab;
+  // keys
+  const keys=document.getElementById('xl-keys');
+  [['a4','v4 picks'],['analyst','analyst picks'],['enveloc','env-loc'],['amploc','AmpLoc (Rainier)']].forEach(([m,l])=>{
+    const s=S[m];const d=document.createElement('div');d.className='key';
+    d.innerHTML=`<div class="v num">${s.med.toFixed(1)}<small>km median</small></div><div class="l"><span class="xl-sw" style="background:var(${COL[m]})"></span>${l}: ${Math.round(s.w3*100)}% of ${s.n} events within 3 km of ESEC; 75th percentile ${s.p75.toFixed(1)} km.</div>`;
+    keys.appendChild(d)});
+  // table
+  document.getElementById('t-xl').innerHTML=M.map(m=>{const s=S[m];return `<tr><td><span class="xl-sw" style="background:var(${COL[m]})"></span>${L[m]}</td><td class="r num">${s.n}</td><td class="r num">${s.med.toFixed(2)}</td><td class="r num">${s.p75.toFixed(2)}</td><td class="r num">${Math.round(s.w3*100)}%</td><td class="r num">${Math.round(s.w5*100)}%</td></tr>`}).join('');
+  // CDF
+  (function(){const svg=document.getElementById('c-xl-cdf'),W=480,H=300,m={l:46,r:14,t:24,b:40},X=20;
+    const xs=v=>m.l+(W-m.l-m.r)*Math.min(v,X)/X,ys=v=>H-m.b-(H-m.t-m.b)*v;
+    axes(svg,W,H,m,xs,ys,[0,5,10,15,20],[0,.25,.5,.75,1],'distance from ESEC location (km)','share of events','Events located within a distance',v=>v,v=>Math.round(v*100)+'%');
+    M.forEach(k=>{const v=XLOC.cdf[k],n=v.length;let p=`M${xs(0)},${ys(0)}`;v.forEach((d,i)=>{p+=`L${xs(d)},${ys(i/n)}L${xs(d)},${ys((i+1)/n)}`});p+=`L${xs(X)},${ys(v.filter(d=>d<=X).length/n)}`;
+      const path=mk('path',{d:p,fill:'none',stroke:col(k),'stroke-width':k==='a4'?2.6:1.6},svg);
+      path.addEventListener('mousemove',e=>showTip(e,`<b>${L[k]}</b><br>${S[k].n} events · median ${S[k].med} km<br>≤3 km ${Math.round(S[k].w3*100)}% · ≤5 km ${Math.round(S[k].w5*100)}%`));path.addEventListener('mouseleave',hideTip)});
+    mk('line',{x1:xs(3),x2:xs(3),y1:m.t,y2:H-m.b,stroke:css('--muted'),'stroke-dasharray':'3 4'},svg);
+    document.getElementById('xl-leg').innerHTML=M.map(k=>`<span><svg width="22" height="10"><line x1="1" y1="5" x2="21" y2="5" stroke="var(${COL[k]})" stroke-width="2.5"/></svg>${L[k]} (${S[k].n})</span>`).join('')})();
+  document.getElementById('xl-mleg').innerHTML=M.map(k=>`<span><span class="xl-sw" style="background:var(${COL[k]})"></span>${L[k]}</span>`).join('')+'<span><span class="xl-sw" style="background:var(--warn)"></span>ESEC</span>';
+  // explorer
+  const sel=document.getElementById('xl-ev'),map=document.getElementById('xl-map'),rec=document.getElementById('xl-rec'),read=document.getElementById('xl-read');
+  XLOC.ev.forEach((e,i)=>{const o=document.createElement('option');o.value=i;o.textContent=`${e.date.slice(0,10)} · ${e.name}${e.traj.length?' · AmpLoc':''}`;sel.appendChild(o)});
+  const pref=XLOC.ev.findIndex(e=>e.name.startsWith('Liberty Cap'));sel.value=pref>=0?pref:0;
+  const imgs={};let raf=null,state={mode:'rest',t:null,w:null};
+  const dec=b=>{const s=atob(b),a=new Int8Array(s.length);for(let i=0;i<s.length;i++)a[i]=(s.charCodeAt(i)<<24)>>24;return a};
+  function fit(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1,h=Math.min(420,Math.max(300,r.width));c.style.height=h+'px';c.width=r.width*d;c.height=h*d;c.getContext('2d').setTransform(d,0,0,d,0,0);return [r.width,h]}
+  function star(g,x,y,r){g.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr=i%2?r*.45:r;g.lineTo(x+rr*Math.cos(a),y+rr*Math.sin(a))}g.closePath()}
+  function drawMap(){const e=XLOC.ev[sel.value],[W,H]=fit(map),g=map.getContext('2d'),S_=Math.min(W,H)/(2*e.half),ox=W/2,oy=H/2,P=(x,y)=>[ox+x*S_,oy-y*S_];
+    g.clearRect(0,0,W,H);const im=imgs[e.id]||(imgs[e.id]=Object.assign(new Image(),{src:e.hill,onload:drawAll}));
+    if(im.complete){g.globalAlpha=.85;g.drawImage(im,ox-e.half*S_,oy-e.half*S_,2*e.half*S_,2*e.half*S_);g.globalAlpha=1}
+    // km scale
+    g.strokeStyle=css('--fg');g.lineWidth=2;g.beginPath();g.moveTo(12,H-14);g.lineTo(12+5*S_,H-14);g.stroke();g.fillStyle=css('--fg');g.font='11px '+css('--f-mono');g.fillText('5 km',14,H-20);
+    const a4=e.loc.a4;
+    // wavefront
+    if(state.mode==='wave'&&a4&&state.t!=null&&state.t>a4.t0){const [cx,cy]=P(a4.x,a4.y),rr=(state.t-a4.t0)*a4.v*S_;g.strokeStyle=css('--v4');g.lineWidth=2;g.globalAlpha=.8;g.beginPath();g.arc(cx,cy,rr,0,7);g.stroke();g.globalAlpha=.12;g.fillStyle=css('--v4');g.fill();g.globalAlpha=1}
+    // ESEC
+    const [ex,ey]=P(0,0);g.strokeStyle=css('--warn');g.lineWidth=1.5;g.beginPath();g.arc(ex,ey,Math.max(e.unc,.05)*S_,0,7);g.stroke();
+    for(const k in e.ends){const [x,y]=P(...e.ends[k]);g.fillStyle=css('--warn');g.font='bold 14px '+css('--f-body');g.fillText(k==='top'?'▲':'✕',x-5,y+5)}
+    // stations
+    e.sta.forEach(s=>{const [x,y]=P(s.x,s.y);if(x<-10||x>W+10||y<-10||y>H+10)return;const u=s.u.a4!=null,lit=state.mode==='wave'&&u&&state.t>=s.u.a4;
+      g.beginPath();g.moveTo(x,y-7);g.lineTo(x+6,y+5);g.lineTo(x-6,y+5);g.closePath();g.fillStyle=lit?css('--v4'):u?css('--fg'):css('--surface');g.fill();g.strokeStyle=css('--fg');g.lineWidth=1;g.stroke();
+      g.fillStyle=css('--fg');g.font='10px '+css('--f-mono');g.fillText(s.sta,x+7,y+3)});
+    // AmpLoc track
+    if(e.traj.length&&(state.mode==='amp'||state.mode==='rest')){const n=state.mode==='amp'?state.w+1:e.traj.length;const tr=e.traj.slice(0,n);
+      g.strokeStyle=col('amploc');g.lineWidth=2;g.beginPath();tr.forEach((p,i)=>{const [x,y]=P(p.x,p.y);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke();
+      const amax=Math.max(...e.traj.map(p=>p.a));tr.forEach((p,i)=>{const [x,y]=P(p.x,p.y);g.beginPath();g.arc(x,y,3+5*Math.sqrt(p.a/amax),0,7);g.fillStyle=col('amploc');g.globalAlpha=i===n-1?1:.45;g.fill();g.globalAlpha=1})}
+    // locations
+    ['enveloc','analyst','a3','a4','amploc'].forEach(m=>{const l=e.loc[m];if(!l)return;const [x,y]=P(l.x,l.y);const xc=Math.max(8,Math.min(W-8,x)),yc=Math.max(8,Math.min(H-8,y));
+      g.beginPath();g.arc(xc,yc,m==='a4'?7:6,0,7);g.fillStyle=col(m);g.fill();g.strokeStyle=css('--surface');g.lineWidth=2;g.stroke();
+      if(xc!==x||yc!==y){g.fillStyle=col(m);g.font='10px '+css('--f-mono');g.fillText('off map',xc+8,yc)}});
+    star(g,ex,ey,10);g.fillStyle=css('--warn');g.fill();g.strokeStyle=css('--fg');g.lineWidth=1;g.stroke()}
+  function drawRec(){const e=XLOC.ev[sel.value],[W,H]=fit(rec),g=rec.getContext('2d');g.clearRect(0,0,W,H);
+    const R=e.rec;if(!R||!R.tr){g.fillStyle=css('--muted');g.fillText('no record section',12,20);return}
+    const m={l:8,r:70,t:10,b:26},n=R.tr.length,T=60,xs=t=>m.l+(W-m.l-m.r)*(t-R.t0)/T,row=(H-m.t-m.b)/Math.max(n,1),a4=e.loc.a4;
+    g.strokeStyle=css('--line');g.fillStyle=css('--muted');g.font='10px '+css('--f-mono');for(let t=Math.ceil(R.t0/10)*10;t<=R.t0+T;t+=10){const x=xs(t);g.beginPath();g.moveTo(x,m.t);g.lineTo(x,H-m.b);g.stroke();g.fillText(t+' s',x-10,H-8)}
+    R.tr.forEach((tr,i)=>{const y0=m.t+row*(i+.5),a=tr._a||(tr._a=dec(tr.b64)),s=e.sta.find(q=>q.sta===tr.sta);
+      g.strokeStyle=css('--fg');g.lineWidth=.6;g.beginPath();for(let j=0;j<a.length;j++){const x=xs(R.t0+j/R.hz),y=y0-a[j]/127*row*.48;j?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();
+      g.fillStyle=css('--fg');g.fillText(tr.sta,W-m.r+6,y0+3);
+      if(a4&&s){const d=Math.hypot(s.x-a4.x,s.y-a4.y),tp=a4.t0+d/a4.v;g.fillStyle=css('--muted');g.beginPath();g.arc(xs(tp),y0+row*.42,2.5,0,7);g.fill()}
+      ['analyst','a3','a4'].forEach(mm=>{(s&&s.p[mm]||[]).forEach(t=>{if(t<R.t0||t>R.t0+T)return;const u=s.u[mm]===t;g.strokeStyle=col(mm);g.lineWidth=u?2.2:1;g.setLineDash(u?[]:[2,3]);g.beginPath();g.moveTo(xs(t),y0-row*.45);g.lineTo(xs(t),y0+row*.45);g.stroke();g.setLineDash([])})})});
+    let tc=null;if(state.mode==='wave')tc=state.t;else if(state.mode==='amp'&&state.w!=null)tc=-5+15*state.w;
+    if(tc!=null){g.fillStyle=css('--accent');g.globalAlpha=.15;const x0=xs(tc),x1=state.mode==='amp'?xs(tc+15):x0+2;g.fillRect(x0,m.t,Math.max(2,x1-x0),H-m.t-m.b);g.globalAlpha=1}}
+  function readout(){const e=XLOC.ev[sel.value],l=e.loc;const f=m=>l[m]?`${L[m]} ${l[m].err.toFixed(1)} km`:null;
+    let s=`<b>${e.name}</b> · ${e.date} UTC · ${e.type} · ESEC ±${e.unc} km, quality ${e.q}<br>`+['a4','a3','analyst','enveloc','amploc'].map(f).filter(Boolean).join(' · ');
+    if(state.mode==='wave'&&l.a4)s+=`<br>t = ${state.t.toFixed(1)} s · v4 origin ${l.a4.t0.toFixed(1)} s, ${l.a4.v.toFixed(1)} km/s, ${l.a4.n} stations`;
+    if(state.mode==='amp'&&e.traj[state.w]){const p=e.traj[state.w];s+=`<br>AmpLoc window ${state.w+1}/${e.traj.length}: ${(-5+15*p.w)}…${(10+15*p.w)} s, ${p.n} stations, R² ${p.r2}`}
+    read.innerHTML=s}
+  function drawAll(){drawMap();drawRec();readout()}
+  function stop(){if(raf)cancelAnimationFrame(raf);raf=null}
+  document.getElementById('xl-wave').onclick=()=>{stop();const e=XLOC.ev[sel.value],a4=e.loc.a4;if(!a4)return;const tend=Math.max(...e.sta.map(s=>s.u.a4??-1e9))+4,t0=a4.t0-2;
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){state={mode:'wave',t:tend};drawAll();return}
+    const st=performance.now(),dur=Math.max(4000,(tend-t0)*600);const step=n=>{state={mode:'wave',t:t0+(tend-t0)*Math.min(1,(n-st)/dur)};drawAll();if(n-st<dur)raf=requestAnimationFrame(step)};raf=requestAnimationFrame(step)};
+  document.getElementById('xl-amp').onclick=()=>{stop();const e=XLOC.ev[sel.value];if(!e.traj.length)return;let w=0;
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){state={mode:'amp',w:e.traj.length-1};drawAll();return}
+    const st=performance.now();const step=n=>{w=Math.min(e.traj.length-1,Math.floor((n-st)/900));state={mode:'amp',w};drawAll();if(w<e.traj.length-1)raf=requestAnimationFrame(step)};raf=requestAnimationFrame(step)};
+  document.getElementById('xl-reset').onclick=()=>{stop();state={mode:'rest'};drawAll()};
+  sel.onchange=()=>{stop();state={mode:'rest'};document.getElementById('xl-amp').disabled=!XLOC.ev[sel.value].traj.length;drawAll()};
+  sel.onchange();addEventListener('resize',drawAll);
+});
+</script>
+
 <section id="next">
-  <div class="head"><div class="eyebrow">19 · Next</div><h2>Proposed next steps</h2></div>
+  <div class="head"><div class="eyebrow">20 · Next</div><h2>Proposed next steps</h2></div>
   <ol class="next">
     <li><div><b>Marine reviews two lists:</b> <span class="muted">the 168 eq-like su picks, and the 62 timing misses left after the seam fix. If the timing misses are label error, tolerance or labels change, not the model.</span></div></li>
     <li><div><b>Second seed for v4 and v4 + cap.</b> <span class="muted">Decide whether the noise cap becomes the default augmentation; a 1–2 point gap is within single-seed noise.</span></div></li>
