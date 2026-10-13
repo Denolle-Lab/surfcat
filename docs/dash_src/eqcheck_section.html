@@ -1,0 +1,58 @@
+<!-- ===================== 9 OCT: EQ-LIKE CHECK + CLEAN RETRAIN ===================== -->
+<section id="eqcheck">
+  <div class="head"><div class="eyebrow">16 · Latest · 9 Oct</div><h2>The five "earthquake-like" misses, checked: one explosion, two likely earthquakes, one real su</h2>
+  <p class="muted">The high-frequency check (section 15, item 5) left 5 dev su traces that both v4 seeds miss because the E class fires (E 0.6–0.9) and the veto removes the P pick. They come from 4 events. For each event we looked at every station it was picked on: moveout across stations, envelope shape (rise and decay), spectrum early and late, a second phase (S), the ComCat entry, and the PNW event classifier QuakeXNet (earthquake / explosion / noise / surface event). Then the bad labels found here were removed from the dataset, the current recipes were retrained, and the old and new models were scored on the same sets.</p></div>
+  <div class="strip" role="list">
+    <div class="step" role="listitem"><span class="pill no">explosion</span><b>2022-12-15 · LOKMT, LTY</b><span>ComCat uw61898676 is an explosion (M1.55, near Yakima), 85 km from Rainier. Moveout 5.8 km/s, S picks. QuakeXNet: explosion.</span></div>
+    <div class="step" role="listitem"><span class="pill wip">likely eq</span><b>2013-01-26 · Rainier RCS</b><span>4 summit stations, 5 s long, impulsive, 5–20 Hz. QuakeXNet: earthquake at all 4 stations (0.85–0.97). Volcano-tectonic or icequake.</span></div>
+    <div class="step" role="listitem"><span class="pill wip">likely eq</span><b>2003-04-13 · MSH HSR</b><span>Only 1 station. Impulsive, 10–30 Hz, gone in ~10 s. QuakeXNet: earthquake 0.86. Cannot check moveout.</span></div>
+    <div class="step" role="listitem"><span class="pill ok">real su</span><b>2013-09-07 · MSH HSR</b><span>Emergent, cigar-shaped, 60 s long at 6 stations. QuakeXNet: surface event or explosion, not earthquake. Our E class is wrong here.</span></div>
+  </div>
+
+  <h3 style="margin-top:18px">What each event looks like</h3>
+  <p class="muted small">Vertical, 1–20 Hz, every station that picked the event, aligned on the first pick. Blue = analyst P pick, green = analyst S pick, red = the missed trace. Below: spectrogram of each missed trace (0–40 Hz, own pick at 0). Labels on the right: QuakeXNet probabilities for that station. Click a figure to enlarge it.</p>
+  <div class="gallery">
+    <figure><img src="figures/eqcheck_3214388.png" alt="Explosion uw61898676 record section"><figcaption><b>Explosion, not su.</b> 14 stations, picks move out over 12 s with distance from the ComCat epicentre. Clear S at YA2, MOX and LTY. Narrow lines near 10 Hz at LOKMT and LTY. QuakeXNet: explosion at 10 of 14 stations, surface event at the other 4, earthquake at none (all below 0.07).</figcaption></figure>
+    <figure><img src="figures/eqcheck_1361143.png" alt="Rainier 2013-01-26 record section"><figcaption><b>Short and impulsive.</b> Energy is over in ~5 s at all 4 summit stations, mostly 5–20 Hz, with no long coda. Shape of a small shallow earthquake or an icequake, not of a rockfall. The picks span 2 s across stations a few km apart.</figcaption></figure>
+    <figure><img src="figures/eqcheck_862353.png" alt="MSH 2003-04-13 HSR"><figcaption><b>One station only.</b> A strong impulsive arrival ~3 s after the pick (possibly S, or the analyst picked early). The spike 1.5 s before the pick covers all frequencies: a glitch, not seismic. Energy at 10–30 Hz decays in ~10 s.</figcaption></figure>
+    <figure><img src="figures/eqcheck_1476098.png" alt="MSH 2013-09-07 record section"><figcaption><b>Real surface event.</b> Slow emergent rise (7–12 s to the peak) and 30–75 s of coda at all 6 stations: the cigar shape of a rockfall. All 6 picks have the same whole second, so they carry no moveout information.</figcaption></figure>
+  </div>
+
+  <div class="cols" style="margin-top:14px">
+    <div class="card"><svg class="chart" id="c-xmove" viewBox="0 0 480 300" role="img" aria-label="Pick time against distance from the ComCat epicentre for the explosion"></svg>
+      <p class="muted tiny" style="margin-top:6px">Explosion uw61898676: first-pick delay against distance from the ComCat epicentre (46.618 N, 120.697 W). A straight line with crustal P speed is what a point source at that location gives. Hover for the station.</p></div>
+    <div class="card"><svg class="chart" id="c-qxn" viewBox="0 0 480 300" role="img" aria-label="QuakeXNet probabilities per station"></svg>
+      <p class="muted tiny" style="margin-top:6px">QuakeXNet (2D, <code>best_model_new_augmented_esec_exp</code>) per station, averaged over the 100 s windows that have the pick 10–40 s in. Hollow ring = missed trace. 1-component EH stations get Z copied to N and E, which the model never saw in training.</p></div>
+  </div>
+  <div class="keys" id="qxn-ctl"></div>
+
+  <ul class="find">
+    <li><span class="pill no">label error</span><div><b>One "su" event is a ComCat explosion 85 km from Rainier.</b> <span class="muted">PNSN su_picks.txt still types uw61898676 as su, but ComCat lists it as an explosion near Summitview, WA. Our split gave it to Mt Rainier because the only picking stations within 50 km of any volcano (PANH and RCM) are at Rainier; the other 12 are 70–140 km from Rainier. Its first picks (NAC, YA2) are 16 km from the epicentre and more than 50 km from every volcano.</span></div></li>
+    <li><span class="pill wip">for Marine</span><div><b>Two events look like earthquakes, by both physics and QuakeXNet.</b> <span class="muted">Rainier 2013-01-26 (4 stations) and MSH 2003-04-13 (1 station). They are not removed yet: this is a label call for an expert. If they are earthquakes, the model was right to veto them.</span></div></li>
+    <li><span class="pill no">model error</span><div><b>One is a real surface event that the E class vetoes.</b> <span class="muted">MSH 2013-09-07 at HSR. QuakeXNet says explosion 0.56, surface event 0.36, earthquake 0.07. Of the other 5 stations, QuakeXNet calls CC.SEP (0.90) and PB.B202 (0.67) earthquake and the rest surface event or explosion.</span></div></li>
+    <li><span class="pill wip">caveat</span><div><b>QuakeXNet alone does not decide.</b> <span class="muted">On su traces our picker does find, QuakeXNet still says earthquake for about 1 in 5. So the verdicts above rest on moveout, waveform shape and ComCat first, with QuakeXNet as support.</span></div></li>
+  </ul>
+
+  <h3 id="cleanset" style="margin-top:22px">Removing events far from every volcano</h3>
+  <p class="muted">su events have no origin location in su_picks.txt. As a stand-in we use the station with the earliest pick: the event is near that station. An event is removed when its earliest-picking station (any of them, if several tie on the whole second) is more than 50 km from every volcano summit (Rainier, St Helens, Hood, Adams, Baker, Glacier Peak, Newberry, Crater Lake). The explosion above is one of them. The two likely earthquakes and the real su event stay in.</p>
+  <div class="keys" id="clean-keys"></div>
+  <div class="cols">
+    <div class="card"><svg class="chart" id="c-fardist" viewBox="0 0 480 300" role="img" aria-label="Histogram of earliest-pick station distance to the nearest volcano"></svg>
+      <p class="muted tiny" style="margin-top:6px">All 8,259 su events (2001 on): distance from the earliest-picking station to the nearest volcano summit, 10 km bins; the last bar collects everything at 200 km and beyond. Bars right of the line are removed.</p></div>
+    <div class="card tw"><table><thead><tr><th>Earliest station</th><th class="r">km</th><th class="r">Stations</th><th>Date</th><th>Role</th></tr></thead><tbody id="t-far"></tbody></table>
+      <p class="muted tiny" style="margin-top:6px">The farthest removed events. Most are one- or two-station events on stations far from any volcano. One 45-station event (2022-07-07) was first picked at UW.IRON, 226 km away.</p></div>
+  </div>
+
+  <h3 id="cleanres" style="margin-top:22px">Retrain on the cleaned data, and the comparison</h3>
+  <p class="muted">The current recipes were retrained from scratch on the cleaned training set with the same settings and seeds: v4 (E class, veto 0.5) and v3 (eq peak loss 0.1), seeds 0 and 1. Every model, old and new, is scored on the same dev and test traces. "Old set" keeps all traces; "clean set" drops the removed ones. The threshold is chosen per model and set on dev (best recall with at most 3 noise false picks per hour), then used once on test. Test CIs are 95% bootstrap over events.</p>
+  <div id="cmp-status"></div>
+  <div class="cols">
+    <div class="card"><svg class="chart" id="c-cmp" viewBox="0 0 480 320" role="img" aria-label="Test recall on the cleaned test set, old model versus retrained model"></svg>
+      <p class="muted tiny" style="margin-top:6px">Clean test set. Grey = model trained on the old data, colour = same recipe and seed retrained on the cleaned data. Bars = 95% CI.</p></div>
+    <div class="card"><svg class="chart" id="c-cmpdev" viewBox="0 0 480 320" role="img" aria-label="Dev recall, old versus retrained"></svg>
+      <p class="muted tiny" style="margin-top:6px">Clean dev set at each model's own threshold (≤ 3 FP/h). Seed spread on dev was ~3 points before (section 13).</p></div>
+  </div>
+  <div class="card tw"><table><thead><tr><th>Model</th><th>Trained on</th><th>Scored on</th><th class="r">Thr</th><th class="r">Dev recall</th><th class="r">Dev FP/h</th><th class="r">Test recall [95% CI]</th><th class="r">2023+</th><th class="r">Hood &lt;2023</th><th class="r">Test MAE</th><th class="r">Eq</th></tr></thead><tbody id="t-cmp"></tbody></table></div>
+  <ul class="find" id="find-cmp"></ul>
+</section>
+

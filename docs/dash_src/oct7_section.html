@@ -1,0 +1,148 @@
+<!-- ===================== MARINE 7 OCT ITEMS ===================== -->
+<section id="oct7">
+  <div class="head"><div class="eyebrow">Latest · Marine's list from 7 Oct</div><h2>Five action items, and where each one stands</h2>
+  <p class="muted">The list from the 7 Oct meeting: why train loss sits above dev loss, why bigger batches did not smooth the curves, what the literature says about event duration and frequency, a physical frequency augmentation (time stretch), and a retrain to check whether it helps. All numbers below are on dev or on train. The sealed test set was not used.</p></div>
+  <div class="strip" role="list">
+    <a class="step" role="listitem" href="#gap" style="text-decoration:none;color:inherit"><span class="pill ok">answered</span><b>1 · Train loss &gt; dev loss</b><span>It comes from augmentation. With augmentation off, train loss is 4% below dev.</span></a>
+    <a class="step" role="listitem" href="#batch" style="text-decoration:none;color:inherit"><span class="pill ok">answered</span><b>2 · Bigger batch, not smoother</b><span>The learning rate was raised with the batch. At the same lr, batch 256 is smooth.</span></a>
+    <a class="step" role="listitem" href="#lit" style="text-decoration:none;color:inherit"><span class="pill ok">done</span><b>3 · Duration vs frequency</b><span>The literature has no universal law. Frequency above 8 Hz is mostly set by distance (the path).</span></a>
+    <a class="step" role="listitem" href="#stretch" style="text-decoration:none;color:inherit"><span class="pill ok">built</span><b>4 · Time stretch</b><span>Duration × s, frequency ÷ s. It fires on 33% of onset windows.</span></a>
+    <a class="step" role="listitem" href="#retrain" style="text-decoration:none;color:inherit"><span class="pill no">no gain</span><b>5 · Retrain and recheck</b><span>No frequency augmentation beat v4 at matched false picks. Train/dev gap unchanged.</span></a>
+  </div>
+
+  <!-- 1 -->
+  <h3 id="gap" style="margin-top:14px">1 · Why train loss is above dev loss</h3>
+  <p class="muted">Each kept checkpoint was scored in eval mode on the same 3,000 train traces (2 windows each), with the augmentation switched on step by step. If the model were overfitting, train loss without augmentation would sit well below dev. If augmentation made training harder, adding the steps back would push train loss up. Pick a model:</p>
+  <div class="btns" id="augl-chips" role="group" aria-label="Model"></div>
+  <div class="keys">
+    <div class="key"><div class="v num" id="ag-dev"></div><div class="l">Dev loss, no augmentation (dev never gets any).</div></div>
+    <div class="key"><div class="v num" id="ag-clean"></div><div class="l">Train traces, no augmentation, same pipeline as dev. <span id="ag-cleanrel"></span></div></div>
+    <div class="key"><div class="v num" id="ag-full"></div><div class="l">Same train traces, full training augmentation: <span id="ag-fullx"></span> the clean loss. This is the train loss in the training log.</div></div>
+    <div class="key"><div class="v num" id="ag-tm"></div><div class="l">Full augmentation in train mode (BatchNorm batch statistics, dropout on). Almost the same, so BatchNorm and dropout are not the cause.</div></div>
+  </div>
+  <div class="card"><svg class="chart" id="c-augl" viewBox="0 0 960 520" role="img" aria-label="Cross-entropy loss per augmentation condition"></svg>
+    <p class="muted tiny" style="margin-top:6px">Each row is one condition scored on the same windows. "On its own": only that step is on and it fires on every window where it can. "Everything except": the full training augmentation with that step off. Line = change from the clean train loss. Hover for the standard error and how often the step fires in real training.</p></div>
+  <div class="cols">
+    <div class="card"><svg class="chart" id="c-augsnr" viewBox="0 0 480 300" role="img" aria-label="Mean loss per augmented training window by SNR"></svg>
+      <p class="muted tiny" style="margin-top:6px">6,000 windows drawn through the real training pipeline. Bars: mean loss per window. Numbers above the bars: that bin's share of the total extra loss over the clean level. "No su": noise or earthquake-only windows, which have no su onset.</p></div>
+    <div class="card"><svg class="chart" id="c-augfired" viewBox="0 0 480 300" role="img" aria-label="Mean loss of windows where each step fired versus did not"></svg>
+      <p class="muted tiny" style="margin-top:6px">The same 6,000 windows split by whether each step fired in that draw. Filled dot = windows where it fired, hollow = where it did not. The percentage is how often it fires in training.</p></div>
+  </div>
+  <ul class="find">
+    <li><span class="pill ok">answer</span><div><b>The gap comes from augmentation, not from overfitting or a bug.</b> <span class="muted">v4: with augmentation off, train loss is 0.0195 against dev 0.0203. Turning on the full training augmentation doubles it to 0.0416, which is the train loss in the log. v2 and v3 show the same pattern, with a smaller jump (+30–34%).</span></div></li>
+    <li><span class="pill ok">answer</span><div><b>BatchNorm and dropout are not the cause.</b> <span class="muted">Scoring the augmented windows in train mode instead of eval mode changes the loss by only 3–6%.</span></div></li>
+    <li><span class="pill wip">main source</span><div><b>The earthquake overlay is the biggest single step for v4.</b> <span class="muted">On its own it raises the loss to 0.090, mostly because v4 must also mark the earthquake (E class), which is a harder target than "nothing here". Removing it from the full set lowers the loss most (0.042 → 0.028). Then come the second-event stack (0.045 on its own), earthquake-only windows (0.047, v4 only, again the E target) and real noise (0.031). Gaps, dropout, bandwidth and polarity do not change the loss.</span></div></li>
+    <li><span class="pill ok">answer</span><div><b>Low SNR is not the main source; the earthquake overlay is.</b> <span class="muted">Extra loss = how far each window's loss is above the clean level, summed over all 6,000 windows. v4 onset windows under 3 dB lose about 4× the clean level each, but they are only 9% of onset windows, so they give 17% of the extra loss. The 10–20 dB bin gives the largest share (26%), yet only 32% of its windows have an earthquake overlay or a stacked event, and those few carry about 80% of the bin's extra loss (5.1× the clean level with the overlay, 1.4× without). Noise windows (no onset) add another 18%. Raising the real-noise floor from −5 to 0 dB would only touch about a third of the windows under 0 dB (62% of them are buried by the earthquake overlay, not by real noise) and none of the 0–3 dB windows; not done yet.</span></div></li>
+  </ul>
+
+  <!-- 2 -->
+  <h3 id="batch" style="margin-top:22px">2 · Why a bigger batch did not give smoother curves</h3>
+  <div class="cols3">
+    <div class="card"><h3 style="margin-bottom:6px">What makes the curve jump</h3><p class="muted small">Dev loss is measured once per epoch, on the weights at that moment. Those weights keep moving step by step. With Adam each step has a size of about the learning rate whatever the batch size, so the end-of-epoch snapshot jitters with the lr. Averaging the weights (EMA, section 5) halved the jumps. So the jumps come from the snapshot, not from the dev set.</p></div>
+    <div class="card"><h3 style="margin-bottom:6px">What the bigger-batch runs changed</h3><p class="muted small">Batch 128 and 256 were run with the lr scaled up by the square-root rule (1.4e-3, 2e-3). That rule keeps the gradient noise per step, lr² / batch, constant: 1.56 × 10⁻⁸ in all three runs. So they were never meant to be less noisy. The bigger lr also makes each Adam step bigger. Result: more jumps, not fewer.</p></div>
+    <div class="card"><h3 style="margin-bottom:6px">The test</h3><p class="muted small">Batch 256 at the original lr 1e-3, so lr² / batch is 4× smaller, and at 5e-4 (16× smaller). If the explanation is right, the dev curve should get smooth, and early stopping should stop reacting to noise.</p></div>
+  </div>
+  <div class="btns" id="batch-chips" role="group" aria-label="Runs shown"></div>
+  <div class="cols">
+    <div class="card"><svg class="chart" id="c-batch" viewBox="0 0 480 300" role="img" aria-label="Dev loss per epoch for each batch size and learning rate"></svg>
+      <p class="muted tiny" style="margin-top:6px">Raw dev loss, no plot smoothing. Dot = kept epoch. v4 recipe from scratch, seed 0.</p></div>
+    <div class="card"><svg class="chart" id="c-jumps" viewBox="0 0 480 300" role="img" aria-label="Share of epochs with a dev-loss jump over 10 percent, per run"></svg>
+      <p class="muted tiny" style="margin-top:6px">Share of epochs after epoch 10 where dev loss moved more than 10% from the epoch before. Right: dev recall with at most 3 noise false picks per hour (E veto 0.5).</p></div>
+  </div>
+  <div class="card tw"><table><thead><tr><th>Run</th><th class="r">lr² / batch (×10⁻⁸)</th><th class="r">Epochs (kept)</th><th class="r">Jumps &gt;10%</th><th class="r">Min dev loss</th><th class="r">Recall</th><th class="r">FP/h</th><th class="r">Eq</th><th class="r">MAE</th></tr></thead><tbody id="t-batch"></tbody></table></div>
+  <ul class="find" id="find-batch"></ul>
+
+  <!-- 3 -->
+  <h3 id="lit" style="margin-top:22px">3 · Event duration and frequency: what the literature says</h3>
+  <p class="muted">The question: is there a scaling law between the size, duration and frequency of mass-movement signals that would justify a frequency augmentation, and does it differ by event type? Four papers were read in full (Hibert 2011, Farin 2015, Ekström &amp; Stark 2013, Farin 2019); the others only from their abstracts.</p>
+  <div class="keys">
+    <div class="key"><div class="v" style="font-size:1.35rem">No universal law</div><div class="l">No source gives frequency ∝ 1 / duration. Duration and frequency are controlled by different things.</div></div>
+    <div class="key"><div class="v" style="font-size:1.35rem">By event type</div><div class="l">Single impacts: frequency set by block size. Granular flows: duration = travel time, frequency set by grain size, speed and path. Large landslides: size only in the long-period force.</div></div>
+    <div class="key"><div class="v" style="font-size:1.35rem">Path dominates &gt; 8 Hz</div><div class="l">Attenuation removes high frequencies with distance (debris flows: ~40 Hz at 50 m, ~8 Hz at 500 m). Our high-frequency events are most likely near the station, not short.</div></div>
+    <div class="key"><div class="v" style="font-size:1.35rem">s 0.5–2 defensible</div><div class="l">Catalogue durations span 10–300 s. Stretch factors of about 0.5–2 stay inside that; beyond 0.33–3 is unsupported.</div></div>
+  </div>
+  <div class="card tw"><table><thead><tr><th>Event type</th><th>Relation</th><th>Scaling</th><th>Data</th><th>Source</th></tr></thead><tbody>
+    <tr><td>Granular rockfalls (volcano crater)</td><td>Seismic energy ∝ duration<sup>b</sup></td><td class="mono">b 1.52 ± 0.48</td><td class="muted small">1,706 events, 10–200 s, 10–10⁴ m³, 2–10 Hz (centre ~5 Hz)</td><td>Hibert et al. 2011</td></tr>
+    <tr><td>Rockfalls, later catalogue</td><td>Duration only, no size relation</td><td class="mono">—</td><td class="muted small">10–300 s, mean 53 s, stations 0.3–5 km</td><td>Hibert et al. 2017</td></tr>
+    <tr><td>Single-block impact (lab)</td><td>Mean frequency ≈ 1 / contact time</td><td class="mono">f ∝ 1/R ∝ m<sup>−1/3</sup></td><td class="muted small">Beads 1–20 mm; field rockfalls predicted at tens to hundreds of Hz</td><td>Farin et al. 2015</td></tr>
+    <tr><td>Large landslides</td><td>Runout duration from the long-period force</td><td class="mono">duration ∝ mass<sup>1/6</sup></td><td class="muted small">29 events, 10¹⁰–10¹² kg</td><td>Ekström &amp; Stark 2013</td></tr>
+    <tr><td>Cascade rockfalls, avalanches</td><td>Amplitude roughly linear in volume (block failures)</td><td class="mono">~1 (amplitude)</td><td class="muted small">14 events, 10⁴–10⁷ m³, St Helens, Adams, Rainier</td><td>Norris 1994</td></tr>
+    <tr><td>Alpine rockslides</td><td>Duration and envelope correlate with volume</td><td class="mono muted">not checked</td><td class="muted small">20 events, stations 1–25 km</td><td>Dammeier et al. 2011</td></tr>
+    <tr><td>Debris flows</td><td>Peak frequency falls with distance; power set by grain size and speed</td><td class="mono">path, not size</td><td class="muted small">Model (Q 20), Montecito field data</td><td>Farin et al. 2019; Lai et al. 2018</td></tr>
+    <tr><td>Snow avalanches</td><td>High frequencies grow as the flow approaches the sensor</td><td class="mono">path, not size</td><td class="muted small">Alpine avalanches</td><td>Suriñach et al. 2005</td></tr>
+    <tr><td>Lahars</td><td>Peak frequency changes along the flank and with flow type</td><td class="mono muted">none published</td><td class="muted small">Colima, Fuego, Ruapehu</td><td class="muted">secondary sources only</td></tr>
+    <tr><td>Serac falls, icequakes</td><td>Icequakes 10–30 Hz; serac falls longer, broader band</td><td class="mono muted">none found</td><td class="muted small">Weisshorn, Argentière</td><td>Faillettaz et al.</td></tr>
+  </tbody></table></div>
+  <ul class="find">
+    <li><span class="pill ok">for us</span><div><b>Time stretch is a loose, not exact, stand-in.</b> <span class="muted">It is a warp that keeps the shape of an event and moves its time and frequency together, not a physical law. It also stretches the path, site and instrument response and the coda, and compressing it sharpens the onset. So: stretch the signal only, add fresh noise afterwards, keep s inside 0.5–2, and check that the 2–6 Hz bulk does not get worse.</span></div></li>
+    <li><span class="pill wip">option</span><div><b>A more physical complement: distance attenuation.</b> <span class="muted">Multiplying the spectrum by exp(−π f r / (Q v)) with varied r models the main real cause of frequency spread. It can only remove high frequencies, though, so getting more examples above 8 Hz needs compression or more near-field data.</span></div></li>
+  </ul>
+  <details class="card small"><summary style="cursor:pointer;font-weight:600">References</summary>
+    <ul class="muted" style="margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:3px">
+      <li>Hibert, Mangeney, Grandjean &amp; Shapiro 2011, JGR 116, F04032, doi:10.1029/2011JF002038</li>
+      <li>Hibert et al. 2017, JVGR 333–334, 36–52</li>
+      <li>Farin et al. 2015, JGR Solid Earth 120, 7102–7137, doi:10.1002/2015JB012331</li>
+      <li>Farin, Tsai, Lamb &amp; Allstadt 2019, ESPL, doi:10.1002/esp.4677</li>
+      <li>Ekström &amp; Stark 2013, Science 339, 1416, doi:10.1126/science.1232887</li>
+      <li>Allstadt 2013, JGR Earth Surface 118, 1472–1490, doi:10.1002/jgrf.20110</li>
+      <li>Allstadt et al. 2018, JVGR 364, 76–106, doi:10.1016/j.jvolgeores.2018.09.007</li>
+      <li>Norris 1994, BSSA 84(6), 1925–1939</li>
+      <li>Dammeier et al. 2011, JGR 116, F04024, doi:10.1029/2011JF002037</li>
+      <li>Manconi et al. 2016, GRL 43, 6960–6967, doi:10.1002/2016GL069572</li>
+      <li>Lai et al. 2018, GRL 45, 5528–5535, doi:10.1029/2018GL077683</li>
+      <li>Tsai et al. 2012, GRL 39, L02404, doi:10.1029/2011GL050255</li>
+      <li>Suriñach et al. 2005, NHESS 5, 791</li>
+      <li>Schöpa et al. 2018, ESurf 6, 467–485, doi:10.5194/esurf-6-467-2018</li>
+    </ul></details>
+
+  <!-- 4 -->
+  <h3 id="stretch" style="margin-top:22px">4 · Time stretch: a physical frequency augmentation</h3>
+  <p class="muted">Instead of reshaping the spectrum (spectral tilt), the whole clip is resampled in time by a factor s: the event lasts s times as long and every frequency is divided by s. A compressed event (s &lt; 1) stands in for a shorter, higher-frequency event. The onset label moves with the samples. Below are the real training functions, run on three real train traces: <code>TimeStretch</code>, then <code>StretchNoise</code>, which adds unstretched same-station noise so the stretched noise is not left as a clue.</p>
+  <div class="card stage">
+    <div class="btns" id="st-tr" role="group" aria-label="Trace"></div>
+    <div class="btns" id="st-s" role="group" aria-label="Stretch factor"><span class="muted small">Stretch s:</span></div>
+    <canvas id="st-wave" height="230" aria-label="Z waveform, original and stretched"></canvas>
+    <div class="cols" style="gap:12px">
+      <div><div class="muted tiny" style="margin-bottom:4px">Original spectrogram (what the model sees, 1–20 Hz)</div><canvas id="st-s0" height="190" aria-label="Original spectrogram"></canvas></div>
+      <div><div class="muted tiny" style="margin-bottom:4px" id="st-s1lab">Stretched spectrogram</div><canvas id="st-s1" height="190" aria-label="Stretched spectrogram"></canvas></div>
+    </div>
+    <div class="cols" style="gap:12px">
+      <div class="card" style="padding:10px"><svg class="chart" id="c-st-psd" viewBox="0 0 480 260" role="img" aria-label="Spectrum of the 10 s after the onset for each stretch"></svg></div>
+      <div class="card" style="padding:10px"><svg class="chart" id="c-st-df" viewBox="0 0 480 260" role="img" aria-label="Dominant frequency against duration for each stretch"></svg></div>
+    </div>
+  </div>
+  <ol class="next">
+    <li><div><b>Draw s.</b> <span class="muted">Log-uniform in 0.5–1.5, so 63% of draws compress. s is raised if needed so the onset's dominant frequency ÷ s stays at or below 20 Hz, the top of the model's band.</span></div></li>
+    <li><div><b>Only clean clips.</b> <span class="muted">Stretching also stretches the noise before the onset. So only clips with onset SNR ≥ 20 dB are used, and then real unstretched noise is added to raise the noise floor by 6 dB (3/4 of the noise power is then real). SNR drops by about 6 dB, which is why the clip has to start clean.</span></div></li>
+    <li><div><b>Where in training.</b> <span class="muted">On the whole 600 s clip, before the 120 s window is cut, with p 0.5. Because of the SNR gate it actually changes 33% of onset windows. Label width is not scaled: it encodes pick uncertainty, not the event.</span></div></li>
+  </ol>
+  <div class="cols">
+    <div class="card"><svg class="chart" id="c-st-mix" viewBox="0 0 480 290" role="img" aria-label="Training onset windows by dominant frequency, with and without time stretch"></svg>
+      <p class="muted tiny" style="margin-top:6px">Train traces by dominant frequency (peak of the 1–20 Hz spectrum of the 10 s after the onset), and the same mix after the stretch as configured (simulated from each trace's SNR and dominant frequency, 20 draws each).</p></div>
+    <div class="card"><h3 style="margin-bottom:8px">What it can and cannot do</h3>
+      <div class="keys" style="grid-template-columns:1fr 1fr">
+        <div class="key"><div class="v num" id="st-hf"></div><div class="l">Training windows above 8 Hz.</div></div>
+        <div class="key"><div class="v num" id="st-vhf"></div><div class="l">Above 12 Hz, where recall is worst: almost unchanged.</div></div>
+      </div>
+      <p class="muted small" style="margin-top:12px">Most train events peak at 2–5 Hz. Even the strongest physical compression (s 0.5) only moves a 4 Hz event to 8 Hz. To fill 12–20 Hz, the stretch would need s ≈ 0.25, which the literature does not support. The stretch fills 6–12 Hz, not the band where the misses are.</p></div>
+  </div>
+  <div class="card"><h3 style="margin-bottom:6px">Spectral tilt, in physical terms</h3>
+    <p class="muted small">The tilt multiplies the amplitude spectrum by (f / f₀)<sup>α</sup>. Taking the time derivative multiplies it by 2πf, so α = 1 has the same spectral shape as differentiating the trace (velocity → acceleration), up to a constant. A fractional α is a fractional derivative: α 0.5 is halfway between velocity and acceleration. It steepens the spectral slope without changing duration or timing. So it does not describe a smaller or shorter event: it mimics a sensor or site response that favours high frequencies. Time stretch is the version that keeps the physics: duration and frequency move together.</p></div>
+
+  <!-- 5 -->
+  <h3 id="retrain" style="margin-top:22px">5 · Retrained: does any frequency augmentation help?</h3>
+  <p class="muted">The v4 recipe from scratch, changing only the high-frequency training. Each model is scored on the 1,095 dev traces at its own threshold, the one with the highest recall at most 3 noise false picks per hour (E veto 0.5), so all are compared at the same false-pick rate. Two seeds for the baseline, tilt and stretch. Filled dot = seed 0, hollow = seed 1.</p>
+  <div class="cols">
+    <div class="card"><svg class="chart" id="c-rt" viewBox="0 0 480 300" role="img" aria-label="Dev recall at matched false picks for each recipe"></svg>
+      <p class="muted tiny" style="margin-top:6px">Grey band: range of the two baseline seeds. Seed-to-seed spread is about 3 points, so differences smaller than that mean nothing.</p></div>
+    <div class="card"><svg class="chart" id="c-rtgap" viewBox="0 0 480 300" role="img" aria-label="Train and dev loss at the kept epoch for each run"></svg>
+      <p class="muted tiny" style="margin-top:6px">Rechecking the train/dev gap (item 1) for the new runs: train loss (augmented, from the log) against dev loss at the kept epoch. Dashed line: train = 2 × dev.</p></div>
+  </div>
+  <div class="cols">
+    <div class="card"><svg class="chart" id="c-hfres" viewBox="0 0 480 320" role="img" aria-label="Dev recall by dominant-frequency band, with and without the high-frequency augmentation"></svg><div class="legend" id="legend-hfres" style="margin-top:6px"></div>
+      <p class="muted tiny" style="margin-top:6px">Bars: 95% interval (Wilson). Dev has only 66 traces at 8–12 Hz and 49 at 12–20 Hz, so each high band is uncertain by about ±10–13 points; "8–20" pools them (115).</p></div>
+    <div class="card tw" style="margin:0"><table><thead><tr><th>Model</th><th class="r">Thr</th><th class="r">Recall all</th><th class="r">&gt;8 Hz</th><th class="r">FP/h</th><th class="r">Eq</th><th class="r">MAE</th><th class="r">&gt;8 Hz vs v4 s0</th></tr></thead><tbody id="t-hfres"></tbody></table>
+      <p class="muted tiny" style="margin-top:8px">Last column: of the 115 dev traces above 8 Hz, onsets this model finds that v4 seed 0 misses (+) and the reverse (−).</p></div>
+  </div>
+  <ul class="find" id="find-hfres"></ul>
+</section>
