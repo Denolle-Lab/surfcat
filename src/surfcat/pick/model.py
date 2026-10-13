@@ -52,6 +52,7 @@ class SuSpecPicker(WaveformModel):
     :param unet_filters: channels per level of the 1D U-Net; each level halves time
     :param gru: hidden size per direction of the bottleneck GRU (0 = none)
     :param n_classes: 2 (first arrival, noise) or 3 (+ earthquake onset)
+    :param dropout: dropout after every 1D U-Net block and on the GRU branch (0 = none)
     """
 
     _annotate_args = WaveformModel._annotate_args.copy()
@@ -63,7 +64,7 @@ class SuSpecPicker(WaveformModel):
     def __init__(self, in_samples=12000, sampling_rate=100, n_fft=128, hop=10,
                  fmin=1.0, fmax=20.0, enc_filters=(16, 32, 64),
                  unet_filters=(64, 96, 128, 160), kernel_size=7, gru=96, n_classes=2,
-                 **kwargs):
+                 dropout=0.0, **kwargs):
         super().__init__(
             citation='surfcat su first-arrival picker (Kharita et al., in prep.)',
             in_samples=in_samples, output_type='array', pred_sample=(0, in_samples),
@@ -71,6 +72,8 @@ class SuSpecPicker(WaveformModel):
         self.n_fft, self.hop, self.fmin, self.fmax = n_fft, hop, fmin, fmax
         self.enc_filters, self.unet_filters = tuple(enc_filters), tuple(unet_filters)
         self.kernel_size, self.gru_size, self.n_classes = kernel_size, gru, n_classes
+        self.dropout = dropout
+        self.drop = nn.Dropout(dropout)  # no parameters: old checkpoints still load
 
         freqs = np.fft.rfftfreq(n_fft, 1 / sampling_rate)
         keep = np.flatnonzero((freqs >= fmin) & (freqs <= fmax))
@@ -134,13 +137,13 @@ class SuSpecPicker(WaveformModel):
         for i, block in enumerate(self.down):
             if i:
                 z = F.max_pool1d(z, 2, ceil_mode=True)
-            z = block(z)
+            z = self.drop(block(z))
             skips.append(z)
         if self.gru is not None:
-            z = z + self.gru_out(self.gru(z.transpose(1, 2))[0].transpose(1, 2))
+            z = z + self.drop(self.gru_out(self.gru(z.transpose(1, 2))[0].transpose(1, 2)))
         for block, skip in zip(self.up, reversed(skips[:-1])):
             z = F.interpolate(z, size=skip.shape[-1], mode='linear', align_corners=False)
-            z = block(torch.cat([skip, z], dim=1))
+            z = self.drop(block(torch.cat([skip, z], dim=1)))
 
         # Frame i is centred on sample i * hop (center=True), so frames 0..T-1
         # span samples 0..(T-1) * hop.
@@ -179,7 +182,7 @@ class SuSpecPicker(WaveformModel):
         args.update(in_samples=self.in_samples, n_fft=self.n_fft, hop=self.hop,
                     fmin=self.fmin, fmax=self.fmax, enc_filters=list(self.enc_filters),
                     unet_filters=list(self.unet_filters), kernel_size=self.kernel_size,
-                    gru=self.gru_size, n_classes=self.n_classes)
+                    gru=self.gru_size, n_classes=self.n_classes, dropout=self.dropout)
         return args
 
 

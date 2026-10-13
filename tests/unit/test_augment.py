@@ -229,7 +229,7 @@ def test_load_dataset_drops_excluded_and_reads_by_position(tmp_path):
     from surfcat.pick.training_set import DATASET, EXCLUDE, load_dataset
     if not os.path.exists(os.path.join(DATASET, 'metadata.csv')):
         pytest.skip('dataset not built')
-    drop = set(pd.read_csv(EXCLUDE).trace_name_original)
+    drop = set().union(*(pd.read_csv(p).trace_name_original for p in EXCLUDE))
     d = load_dataset()
     assert not set(d.metadata.trace_name_original) & drop
     for i in [0, len(d) // 2, len(d) - 1]:
@@ -377,3 +377,104 @@ def test_eq_overlay_noise_cap_limits_added_noise():
                 checked += 1
         if cap is not None:
             assert checked > 3
+
+
+def _tilt_window(onset=6000, n=12000, comps=3):
+    rng = np.random.default_rng(5)
+    x = rng.normal(size=(3, n)).astype(np.float32)
+    t = np.arange(n - onset)
+    x[:, onset:] += 10 * (np.sin(2 * np.pi * 3 * t / SR) + np.sin(2 * np.pi * 12 * t / SR) / 4) * np.exp(-t / (20 * SR))
+    x[comps:] = 0
+    return x, {A.ARR: np.array([onset]), '_augs': ()}
+
+
+def test_spectral_tilt_raises_high_frequencies_after_onset_only():
+    x, m = _tilt_window()
+    s = {'X': (x.copy(), m)}
+    A.SpectralTilt(p=1.0, alpha=(1.0, 1.0), rng=np.random.default_rng(0))(s)
+    y = s['X'][0]
+    assert y.shape == x.shape and 'tilt' in m['_augs']
+    np.testing.assert_array_equal(y[:, :6000 - 100], x[:, :6000 - 100])   # noise before the ramp untouched
+    f = np.fft.rfftfreq(1000, 1 / SR)
+    ratio = lambda z: (np.abs(np.fft.rfft(z[0, 6000:7000])) ** 2)[(f > 10) & (f < 14)].sum() / \
+        (np.abs(np.fft.rfft(z[0, 6000:7000])) ** 2)[(f > 2) & (f < 4)].sum()
+    assert ratio(y) > 4 * ratio(x)
+    assert np.isclose(A.band_rms(y[0, 6000:7000]), A.band_rms(x[0, 6000:7000]), rtol=0.05)
+
+
+def test_spectral_tilt_skips_noise_windows_and_keeps_missing_components_zero():
+    x, m = _tilt_window(comps=1)
+    s = {'X': (x.copy(), m)}
+    A.SpectralTilt(p=1.0, rng=np.random.default_rng(0))(s)
+    assert not s['X'][0][1:].any()
+    x2, m2 = _tilt_window()
+    m2[A.ARR] = np.array([-1])
+    s2 = {'X': (x2.copy(), m2)}
+    A.SpectralTilt(p=1.0, rng=np.random.default_rng(0))(s2)
+    np.testing.assert_array_equal(s2['X'][0], x2)
+
+
+def _stretch_clip(onset=20000, n=60000, comps=3, amp=100.0):
+    rng = np.random.default_rng(5)
+    x = rng.normal(size=(3, n)).astype(np.float32)
+    t = np.arange(n - onset)
+    x[:, onset:] += amp * np.sin(2 * np.pi * 4 * t / SR) * np.exp(-t / (20 * SR))
+    x[comps:] = 0
+    return x, {A.ARR: np.array([onset, onset + 9000.]), 'trace_first_arrival_sample': onset, '_augs': ()}
+
+
+def test_time_stretch_compresses_duration_raises_frequency_and_moves_arrivals():
+    x, m = _stretch_clip(comps=1)
+    s = {'X': (x.copy(), m)}
+    A.TimeStretch(p=1.0, factor=(0.5, 0.5), rng=np.random.default_rng(0))(s)
+    y = s['X'][0]
+    assert m['_stretch'] == 0.5 and 'stretch' in m['_augs']
+    assert y.shape == (3, 30000) and not y[1:].any()
+    np.testing.assert_array_equal(m[A.ARR], [10000, 14500])
+    assert m['trace_first_arrival_sample'] == 10000
+    _, dom = A.TimeStretch.onset_stats(y[0].astype(float), 10000)
+    assert abs(dom - 8.0) < 0.5
+
+
+def test_time_stretch_respects_snr_gate_and_max_hz():
+    x, m = _stretch_clip(amp=1.0)                       # SNR well below 20 dB: untouched
+    s = {'X': (x.copy(), m)}
+    A.TimeStretch(p=1.0, rng=np.random.default_rng(0))(s)
+    np.testing.assert_array_equal(s['X'][0], x)
+    for seed in range(20):                              # 4 Hz onset, max_hz 10 -> s >= 0.4 never below
+        x, m = _stretch_clip()
+        s = {'X': (x, m)}
+        A.TimeStretch(p=1.0, factor=(0.2, 1.0), max_hz=10.0, rng=np.random.default_rng(seed))(s)
+        assert m['_stretch'] >= 0.39
+
+
+def test_stretch_noise_raises_noise_floor_by_rise_db():
+    x, m = _stretch_clip(n=12000, onset=6000)
+    m['_stretch'] = 0.5
+
+    class Src:
+        def _noise(self, metadata, length):
+            return np.random.default_rng(1).normal(size=(3, length)) * 7.0
+
+    s = {'X': (x.copy(), m)}
+    A.StretchNoise(Src(), rise_db=6.0)(s)
+    y = s['X'][0]
+    rise = 20 * np.log10(A.noise_floor(y[0], 6000) / A.noise_floor(x[0], 6000))
+    assert abs(rise - 6.0) < 0.5 and 'stretch_noise' in m['_augs']
+    m2 = {A.ARR: np.array([6000.]), '_augs': ()}                 # not stretched: untouched
+    s2 = {'X': (x.copy(), m2)}
+    A.StretchNoise(Src())(s2)
+    np.testing.assert_array_equal(s2['X'][0], x)
+
+
+def test_augmented_eval_window_is_fixed_per_trace():
+    rng = np.random.default_rng(0)
+    steps = [A.ReseedPerTrace(rng, 0), A.CollectArrivals(),
+             A.OnsetWindow(12000, 200, p_noise=0.1, rng=rng),
+             A.Gaps(p=1.0, length_s=(0.5, 10), rng=rng), A.PolarityGain(rng=rng)]
+    a = run(steps, clip(), meta())['X'][0]
+    rng.random(17)                      # other samples in between move the shared generator
+    b = run(steps, clip(), meta())['X'][0]
+    c = run(steps, clip(), meta(trace_name='bucket0$1'))['X'][0]
+    assert np.array_equal(a, b)
+    assert not np.array_equal(a, c)

@@ -466,6 +466,154 @@ class BandwidthSim:
         _mark(metadata, f'bandwidth_{low}')
 
 
+class SpectralTilt:
+    """Make the su signal richer in high frequencies, leaving the noise before it alone.
+
+    Small and close su events have higher dominant frequencies, and the picker
+    misses them (dev+test recall 0.43 for 12-20 Hz vs 0.91 at 2-4 Hz; only 10%
+    of train traces are above 8 Hz). The window is filtered with gain
+    (f / pivot)^alpha (flat below fmin and above fmax), rescaled so the 1-20 Hz
+    RMS of the 10 s after the onset is unchanged, and blended in from
+    ramp_s before the first onset (half-Hann) so the pre-onset noise is kept.
+    Unlike BandwidthSim (low-pass), this raises the frequency content.
+    Applied before the earthquake and noise steps, so those stay untouched.
+    """
+
+    def __init__(self, p=0.3, alpha=(0.5, 1.5), pivot_hz=4.0, fmin=1.0, fmax=20.0, ramp_s=1.0, rng=None):
+        self.p, self.alpha, self.pivot = p, alpha, pivot_hz
+        self.fmin, self.fmax, self.ramp = fmin, fmax, int(ramp_s * SR)
+        self.rng = rng or np.random.default_rng()
+
+    def __call__(self, state_dict):
+        x, metadata = state_dict['X']
+        arr = np.asarray(metadata.get(ARR, []))
+        on = arr[(arr >= 0) & (arr < x.shape[-1])]
+        if self.rng.random() >= self.p or not on.size:
+            return
+        k, n = int(on.min()), x.shape[-1]
+        alpha = self.rng.uniform(*self.alpha)
+        f = np.fft.rfftfreq(n, 1 / SR)
+        gain = (np.clip(f, self.fmin, self.fmax) / self.pivot) ** alpha
+        y = np.fft.irfft(np.fft.rfft(x.astype(float), axis=-1) * gain, n=n, axis=-1)
+        # blend weight: the share of power that is signal, from a 1 s RMS envelope of the
+        # 1-20 Hz Z over the pre-onset noise level, so coda that has decayed into the noise
+        # (and the noise itself) is not tilted; that would put a noise-level step at the onset
+        z = sosfiltfilt(_BAND, x[0].astype(float) - x[0].mean())
+        env = np.sqrt(np.convolve(z ** 2, np.ones(int(SR)) / SR, mode='same'))
+        nz = noise_floor(x[0], k)
+        if not (nz and nz > 0):
+            return
+        w = np.clip(1 - (nz / np.maximum(env, 1e-12)) ** 2, 0, 1)
+        ramp = np.zeros(n)
+        a = max(k - self.ramp, 0)
+        ramp[a:k] = 0.5 - 0.5 * np.cos(np.pi * np.arange(k - a) / max(k - a, 1))
+        ramp[k:] = 1.0
+        w *= ramp
+        seg = slice(k, min(k + int(10 * SR), n))
+        ref, new = band_rms(x[0, seg]), band_rms((x + w * (y - x))[0, seg])
+        if not (ref > 0 and new > 0):
+            return
+        # rescale the tilted part so the post-onset 1-20 Hz RMS is unchanged
+        lo, hi, g = 0.1, 10.0, 1.0
+        for _ in range(30):
+            g = np.sqrt(lo * hi)
+            r = band_rms((x + w * (g * y - x))[0, seg])
+            lo, hi = (g, hi) if r < ref else (lo, g)
+        state_dict['X'] = ((x + w * (g * y - x)).astype(x.dtype), metadata)
+        metadata['_tilt_alpha'] = alpha
+        _mark(metadata, 'tilt')
+
+
+class TimeStretch:
+    """Stretch or compress the whole clip in time: duration x s, frequencies / s.
+
+    The physical alternative to SpectralTilt (Marine, 2026-10-07): smaller,
+    shorter mass-movement events have higher frequencies, so a compressed
+    event (s < 1) stands in for a shorter one rather than for the same event
+    with a reshaped spectrum. s is drawn log-uniform from `factor`, then
+    raised if needed so the onset's dominant frequency / s stays at or below
+    max_hz. Arrivals (and trace_first_arrival_sample) move with the samples.
+
+    Stretching also stretches the pre-onset noise, so only clips whose onset
+    SNR (1-20 Hz Z, 10 s after over 3-30 s before) is at least min_snr_db are
+    used, and StretchNoise then adds real, unstretched noise on top. Runs on
+    the full clip, before OnsetWindow, so a compressed clip still fills a window.
+    The label width is not scaled: it encodes pick uncertainty, not the event.
+    """
+
+    def __init__(self, p=0.3, factor=(0.5, 1.5), max_hz=20.0, min_snr_db=20.0, rng=None):
+        self.p, self.factor, self.max_hz, self.min_snr = p, factor, max_hz, min_snr_db
+        self.rng = rng or np.random.default_rng()
+
+    @staticmethod
+    def onset_stats(z, k):
+        """(SNR dB, dominant Hz) of the 10 s after sample k, or (None, None)."""
+        seg = z[k:k + int(10 * SR)]
+        nz = noise_floor(z, k)
+        if seg.size < 5 * SR or not nz or nz <= 0:
+            return None, None
+        snr = 20 * np.log10(max(band_rms(seg), 1e-30) / nz)
+        spec = np.abs(np.fft.rfft((seg - seg.mean()) * np.hanning(seg.size)))
+        f = np.fft.rfftfreq(seg.size, 1 / SR)
+        band = (f >= 1) & (f <= 20)
+        return snr, float(f[band][np.argmax(spec[band])])
+
+    def __call__(self, state_dict):
+        x, metadata = state_dict['X']
+        if self.rng.random() >= self.p:
+            return
+        k = int(metadata[ARR].min())
+        if k < 0 or k >= x.shape[-1] or not np.any(x[0]):
+            return
+        snr, dom = self.onset_stats(x[0].astype(float), k)
+        if snr is None or snr < self.min_snr:
+            return
+        lo, hi = self.factor
+        lo = max(lo, dom / self.max_hz)
+        if lo > hi:
+            return
+        s = float(np.exp(self.rng.uniform(np.log(lo), np.log(hi))))
+        up = int(round(100 * s))
+        g = np.gcd(up, 100)
+        y = resample_poly(x.astype(float), up // g, 100 // g, axis=-1)
+        y[~np.any(x, axis=-1)] = 0          # missing components stay exactly zero
+        s = up / 100
+        state_dict['X'] = (y.astype(x.dtype), metadata)
+        metadata[ARR] = metadata[ARR] * s
+        metadata['trace_first_arrival_sample'] = int(round(metadata['trace_first_arrival_sample'] * s))
+        metadata['_stretch'] = s
+        _mark(metadata, 'stretch')
+
+
+class StretchNoise:
+    """After TimeStretch, bury the stretched noise under real, unstretched noise.
+
+    Adds same-station pre-pick noise (RealNoise's source) so the window's
+    1-20 Hz pre-onset noise floor rises by rise_db: at 6 dB the real noise is
+    3/4 of the noise power. Only on windows TimeStretch changed; goes right
+    after OnsetWindow. The onset SNR drops by about rise_db, which is why
+    TimeStretch only takes clips at or above its min_snr_db.
+    """
+
+    def __init__(self, real_noise, rise_db=6.0):
+        self.real_noise, self.rise = real_noise, rise_db
+
+    def __call__(self, state_dict):
+        x, metadata = state_dict['X']
+        on = metadata[ARR][(metadata[ARR] >= 0) & (metadata[ARR] < x.shape[-1])]
+        if '_stretch' not in metadata or not on.size:
+            return
+        k = int(on.min())
+        noise = self.real_noise._noise(metadata, x.shape[-1])
+        old, nf = noise_floor(x[0], k), band_rms(noise[0]) if noise is not None else 0.0
+        if not (old and old > 0 and nf > 0):
+            return
+        scale = old * np.sqrt(10 ** (self.rise / 10) - 1) / nf
+        noise[x.std(axis=-1) == 0] = 0
+        state_dict['X'] = ((x + scale * noise).astype(x.dtype), metadata)
+        _mark(metadata, 'stretch_noise')
+
+
 class ComponentDropout:
     """Zero the horizontals of a multi-component window (vertical-only stations)."""
 
@@ -638,11 +786,12 @@ def clean_donors(dataset, idx, burst=3.0, rel_amp=0.2, cache=None):
     return f.index[~bad].to_numpy()
 
 
-def noise_bank(metadata):
-    """Train traces per (network, station).  Only train: val/test never leak in."""
-    train = metadata[metadata.split == 'train']
+def noise_bank(metadata, idx=None):
+    """Traces per (network, station), from `idx` (default: the train split, so
+    val/test never leak into training)."""
+    pool = metadata[metadata.split == 'train'] if idx is None else metadata.loc[idx]
     return {k: g.index.to_list()
-            for k, g in train.groupby(['station_network_code', 'station_code'])}
+            for k, g in pool.groupby(['station_network_code', 'station_code'])}
 
 
 def load_config(path):
@@ -659,44 +808,74 @@ def labeller(lab):
                                 eq_taper_s=lab.get('eq_taper_s', 1.0))
 
 
-def build_pipeline(dataset, split, cfg, seed=None, eq_bank=None):
+class ReseedPerTrace:
+    """Reset the shared augmentation Generator from the trace name (and a seed)
+    before each sample, so an augmented val/test window is the same in every
+    epoch, worker and model."""
+
+    def __init__(self, rng, seed=0):
+        self.rng, self.seed = rng, int(seed or 0)
+
+    def __call__(self, state_dict):
+        _, metadata = state_dict['X']
+        self.rng.bit_generator.state = np.random.PCG64(
+            (_trace_seed(metadata), self.seed)).state
+
+
+def build_pipeline(dataset, split, cfg, seed=None, eq_bank=None, augment_eval=False, pool=None):
     """Augmentation list for a GenericGenerator over `dataset` (full, unsplit).
 
     eq_bank (eq_bank.load_bank()) enables the earthquake steps when
     cfg['augment']['earthquake'] has non-zero p; train draws only from the
-    bank's train split."""
+    bank's train split.
+
+    augment_eval: val/test windows get the same augmentation as train (Marine,
+    2026-10-12: train and dev must share one distribution), fixed per trace.
+    Every source is held out: donors and real noise from that split, earthquakes
+    from the bank's dev split (it has no test split).
+    pool: dataset indices that donors and real noise may come from (default:
+    the whole split), e.g. one volcano's traces."""
     rng = np.random.default_rng(seed)
     w, lab = cfg['window'], cfg['label']
     window_len = int(w['length_s'] * SR)
     tail = [sbg.Normalize(demean_axis=-1, amp_norm_axis=-1, amp_norm_type='std'),
             labeller(lab),
             sbg.ChangeDtype(np.float32)]
-    if split != 'train':
+    if split != 'train' and not augment_eval:
         return [CollectArrivals(),
                 OnsetWindow(window_len, int(w['margin_s'] * SR), p_noise=w['p_noise'],
                             noise_gap_s=w['noise_gap_s'], deterministic=True)] + tail
 
     a = cfg['augment']
     meta = dataset.metadata
-    train_idx = meta.index[meta.split == 'train'].to_numpy()
+    pool_idx = meta.index[meta.split == split].to_numpy() if pool is None else np.asarray(pool)
     scr = a['event_stack'].get('donor_screen', {})
-    cache = scr.get('cache')
+    cache = scr.get('cache') if split == 'train' else None   # the cache holds train traces only
     if cache and not os.path.isabs(cache):
         cache = os.path.join(str(dataset.path), cache)
-    donors = clean_donors(dataset, train_idx, scr.get('burst', 3.0),
+    donors = clean_donors(dataset, pool_idx, scr.get('burst', 3.0),
                           scr.get('rel_amp', 0.2), cache)
-    noise = RealNoise(dataset, noise_bank(meta), p=a['real_noise']['p'],
+    noise = RealNoise(dataset, noise_bank(meta, pool_idx), p=a['real_noise']['p'],
                       snr_db=tuple(a['real_noise']['snr_db']),
                       noise_gap_s=w['noise_gap_s'], rng=rng)
+    tilt = a.get('spectral_tilt', {})
+    tilt_steps = [SpectralTilt(p=tilt['p'], alpha=tuple(tilt.get('alpha', (0.5, 1.5))),
+                               pivot_hz=tilt.get('pivot_hz', 4.0), ramp_s=tilt.get('ramp_s', 1.0),
+                               rng=rng)] if tilt.get('p', 0) else []
+    st = a.get('time_stretch', {})
+    stretch_steps = [TimeStretch(p=st['p'], factor=tuple(st.get('factor', (0.5, 1.5))),
+                                 max_hz=st.get('max_hz', 20.0), min_snr_db=st.get('min_snr_db', 20.0),
+                                 rng=rng),
+                     StretchNoise(noise, rise_db=st.get('noise_rise_db', 6.0))] if st.get('p', 0) else []
     eq_steps, eq = [], a.get('earthquake', {})
     if eq_bank is not None and (eq.get('p_negative', 0) or eq.get('p_overlay', 0)):
-        by_sta = eq_bank_by_station(eq_bank.metadata, 'train')
+        by_sta = eq_bank_by_station(eq_bank.metadata, 'train' if split == 'train' else 'dev')
         eq_steps = [EqNegative(eq_bank, by_sta, p=eq.get('p_negative', 0), rng=rng),
                     EqOverlay(eq_bank, by_sta, p=eq.get('p_overlay', 0),
                               amp_ratio=tuple(eq.get('amp_ratio', (0.3, 3.0))),
                               guard_s=eq.get('guard_s', 3.0), rng=rng,
                               max_noise_ratio=eq.get('max_noise_ratio'))]
-    return [
+    return [ReseedPerTrace(rng, seed)] * (split != 'train') + [
         TagIndex(dataset),
         CollectArrivals(),
         EventStack(dataset, donors, p=a['event_stack']['p'],
@@ -704,8 +883,11 @@ def build_pipeline(dataset, split, cfg, seed=None, eq_bank=None):
                    amp_ratio=tuple(a['event_stack']['amp_ratio']),
                    taper_s=a['event_stack'].get('taper_s', 5.0), rng=rng),
         KeepClip(noise),
+        *stretch_steps[:1],
         OnsetWindow(window_len, int(w['margin_s'] * SR), p_noise=w['p_noise'],
                     noise_gap_s=w['noise_gap_s'], rng=rng),
+        *stretch_steps[1:],
+        *tilt_steps,
         *eq_steps,
         noise,
         BandwidthSim(p=a['bandwidth']['p'], rates=tuple(a['bandwidth']['rates_hz']), rng=rng),

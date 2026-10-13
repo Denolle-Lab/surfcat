@@ -1,0 +1,52 @@
+# Augmentation for the su first-arrival picker, + time_stretch (physical frequency augmentation).
+# Same as su_picker_augment.yaml otherwise.
+# Train only; val/test get the window and label with no augmentation.
+# Each block's p is the chance it fires per sample. Set p: 0 to ablate one.
+
+window:
+  length_s: 120          # Marine, 2026-09-24
+  margin_s: 2            # onset at least this far inside the window
+  p_noise: 0.1           # windows cut from pre-pick noise, no onset
+  noise_gap_s: 10        # noise windows end this long before any su arrival
+
+label:
+  shape: gaussian        # gaussian | triangle (train.py --label-shape overrides)
+  sigma_s: 0.5           # gaussian; picks are whole seconds; su onsets are emergent
+  half_width_s: 1.2      # triangle; same FWHM as the sigma 0.5 s gaussian
+
+augment:
+  event_stack:           # second train event overlaid later; both labelled
+    p: 0.1
+    delay_s: [5, 90]
+    amp_ratio: [0.3, 3.0]
+    taper_s: 5           # half-Hann fade on the donor's clip edges (no step in noise level)
+    donor_screen:        # drop donors with an unlabelled burst before their pick
+      burst: 3.0         # pre-onset envelope peak / its median
+      rel_amp: 0.2       # ... and that peak / onset peak (0-30 s after pick)
+      cache: donor_screen.csv   # inside the dataset dir (gitignored)
+  earthquake:            # same-station ComCat earthquakes the picker must NOT pick
+    bank: data/eq_bank/eq_bank_v1   # src/surfcat/pick/eq_bank.py; train split only
+    p_negative: 0.1      # window swapped for an earthquake window, label all zero
+    p_overlay: 0.2       # earthquake added to an su window, only the su onset labelled
+    amp_ratio: [0.3, 3.0]  # earthquake / su onset Z RMS, log-uniform
+    guard_s: 3           # earthquake P never this close to an su onset
+  time_stretch:          # whole clip resampled in time: duration x s, frequency / s (Marine 2026-10-07)
+    p: 0.5               # only clips >= min_snr_db qualify, so ~30% of onset windows get stretched
+    factor: [0.5, 1.5]   # log-uniform; 63% of draws compress (shorter, higher-frequency events)
+    max_hz: 20.0         # s raised so the onset dominant frequency / s stays <= this
+    min_snr_db: 20.0     # only clean clips: the pre-onset noise gets stretched too
+    noise_rise_db: 6.0   # then real unstretched noise added: noise floor +6 dB (3/4 of noise power real)
+  real_noise:            # same-station pre-pick noise; only lowers SNR
+    p: 0.3
+    snr_db: [-5, 20]
+  bandwidth:             # native 100 Hz only: down to 50/40 Hz and back
+    p: 0.2
+    rates_hz: [50, 40]
+  component_dropout:     # zero horizontals of 3C windows (51% of data is Z-only)
+    p: 0.3
+  gaps:                  # 1-2 zeroed segments, never within 2 s of an onset
+    p: 0.05
+    length_s: [0.5, 10]
+  polarity_gain:
+    p_flip: 0.5
+    gain_db: [-20, 20]

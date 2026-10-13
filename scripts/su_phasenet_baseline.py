@@ -3,8 +3,9 @@
 Same clips, stitching, pick rule and metrics as su_threshold_sweep.py, so the
 rows sit next to the su picker runs in data/qc/threshold_sweep/dev_sweep.csv
 (run = phasenet_<weights>, ckpt = pretrained).  PhaseNet's P channel is scored
-against the su first arrival.  Windows: 3001 samples, stride 1500, 2 s blanked
-at inner window edges (same as the su picker's 200 samples).
+against the su first arrival.  Windows: 3001 samples, stride 1000 (10 s), 5 s blanked
+at inner window edges, so a window that starts on an onset cannot pick it late
+(the su picker's 20 s / 10 s fix scaled to PhaseNet's 30 s window).
 
 Usage:  python scripts/su_phasenet_baseline.py --weights original stead volpick v7
 """
@@ -37,7 +38,7 @@ def load(name):
 
 
 @torch.no_grad()
-def clip_probability(model, x, device, win=3001, stride=1500, edge=200, batch=256):
+def clip_probability(model, x, device, win=3001, stride=1000, edge=500, batch=256):
     """Stitched PhaseNet P probability (n,) for one (3, n) ZNE clip."""
     n, ch = x.shape[-1], model.labels.index('P')
     starts = window_starts(n, win, stride)

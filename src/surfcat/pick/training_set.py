@@ -45,7 +45,9 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__)))))
 CLIPS = '/home/ak287/phasenet-retrain/data/su_waveforms'
 SPLIT = os.path.join(REPO, 'splits', 'su_picker_v1.csv')
-EXCLUDE = os.path.join(REPO, 'splits', 'su_picker_v1_exclude.csv')
+EXCLUDE_LATE = os.path.join(REPO, 'splits', 'su_picker_v1_exclude.csv')
+EXCLUDE_FAR = os.path.join(REPO, 'splits', 'su_picker_v1_exclude_far.csv')  # 2026-10-09
+EXCLUDE = (EXCLUDE_LATE, EXCLUDE_FAR)
 DATASET = os.path.join(REPO, 'data', 'su_picker_v1')
 
 SR = 100.0
@@ -127,6 +129,11 @@ def _load(args):
 def load_dataset(path=DATASET, exclude=EXCLUDE, **kw):
     """The stored dataset minus the traces in `exclude` (QC drops, e.g. late picks).
 
+    `exclude` is one csv path or several (each with trace_name_original).  The
+    default also drops events whose first pick is > 50 km from every volcano
+    and the ComCat explosion uw61898676 (EXCLUDE_FAR, added 2026-10-09);
+    pass exclude=EXCLUDE_LATE for the dataset the earlier runs trained on.
+
     The split stays frozen; QC works on traces.  SeisBench's filter() keeps the
     old index labels while get_sample() reads by position, so the index is
     reset here: afterwards metadata.index is the get_sample() position.
@@ -135,7 +142,8 @@ def load_dataset(path=DATASET, exclude=EXCLUDE, **kw):
     kw = {'sampling_rate': 100, 'component_order': COMPONENTS, **kw}
     d = sbd.WaveformDataset(path, **kw)
     if exclude:
-        drop = set(pd.read_csv(exclude).trace_name_original)
+        paths = [exclude] if isinstance(exclude, str) else exclude
+        drop = set().union(*(pd.read_csv(p).trace_name_original for p in paths))
         names = d.metadata.trace_name_original
         assert names.is_unique and drop <= set(names), 'exclude list does not match dataset'
         d.filter(~names.isin(drop).to_numpy(), inplace=True)
