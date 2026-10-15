@@ -1,0 +1,50 @@
+<!-- ===================== 14 OCT: RESIDUAL CUTOFF SWEEP ===================== -->
+<section id="xres">
+  <div class="head"><div class="eyebrow">21 · Latest · 14 Oct</div><h2>A stricter residual cutoff does not make pick locations more accurate. It only locates fewer events</h2>
+  <p class="muted">The pick locator drops the worst pick while it is more than <b>3 s</b> off the fit, and the same 3 s is the window for re-associating candidate picks (section 20, step 4). Here the same picks are relocated with the cutoff at 3, 2, 1, 0.5 and 0.25 s. Everything else stays the same: 20 km station cut, 1.5–3.5 km/s, DEM surface. An event is located only if at least 4 picks fit within the cutoff. The 3 s rerun reproduces section 19 exactly.</p></div>
+  <div class="btns" role="group" aria-label="Picks" id="xr-m">
+    <button class="b" data-m="a4" aria-pressed="true">v4 picks</button><button class="b" data-m="a3" aria-pressed="false">v3 picks</button><button class="b" data-m="analyst" aria-pressed="false">analyst picks</button>
+  </div>
+  <div class="cols">
+    <div class="card"><svg class="chart" id="c-xr-pair" viewBox="0 0 480 290" role="img" aria-label="Distance from ESEC by residual cutoff, on events located at every cutoff"></svg>
+      <div class="legend" style="margin-top:6px"><span><svg width="22" height="10"><line x1="1" y1="5" x2="21" y2="5" stroke="var(--accent)" stroke-width="2.5"/></svg>median</span><span><svg width="22" height="10"><line x1="1" y1="5" x2="21" y2="5" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4 3"/></svg>75th percentile</span></div></div>
+    <div class="card"><svg class="chart" id="c-xr-n" viewBox="0 0 480 290" role="img" aria-label="Events located and median stations used, by residual cutoff"></svg>
+      <p class="muted tiny" style="margin-top:6px">Bars: events located. Label inside each bar: median number of stations kept in the fit.</p></div>
+  </div>
+  <div class="card tw"><table><thead><tr><th>Cutoff</th><th class="r">Events located</th><th class="r">Median km</th><th class="r">75th pct km</th><th class="r">≤ 3 km</th><th class="r">Stations used</th><th class="r">Median misfit s</th><th class="r">Speed on bound</th></tr></thead><tbody id="t-xr"></tbody></table>
+  <p class="muted tiny" style="margin-top:8px">All events each cutoff locates. The left chart instead uses only the events located at every cutoff, so it compares like with like. Speed on bound = share of events whose best apparent speed is 1.5 or 3.5 km/s.</p></div>
+  <ul class="find">
+    <li><b>Same events, same accuracy.</b> <span class="muted">On the 32 events v4 locates at every cutoff, the median error stays at 1.8–1.9 km from 3 s down to 0.25 s. Only the 3 → 2 s step helps: the 75th percentile drops from 3.7 to 2.6 km, because one event that was 25 km off is no longer located. For v3 (30 events) and analyst picks (14) the tighter cuts make the median slightly worse (v3 1.8 → 2.4 km, analyst 1.7 → 2.1 km).</span></li>
+    <li><b>The apparent gain on all events comes from dropping hard events.</b> <span class="muted">v4 goes from 40 events at 3 s to 35 at 1 s and 32 at 0.5 s. The 8 events lost at 0.5 s and below had a median error of 2.9 km at 3 s, so the remaining set looks better (75th pct 4.3 → 2.8 km) without any single location improving.</span></li>
+    <li><b>A small misfit at tight cutoffs means little.</b> <span class="muted">The fit has 4 unknowns (x, y, origin time, speed), and the loop drops picks until at least 4 are left. At 0.25 s the median v4 fit keeps only 5 stations and its misfit falls to 0.04 s. With 4–5 picks and 4 unknowns there is almost no spare data, so a tiny misfit does not show that the location is right. Analyst picks are stored to the whole second, so cuts of 0.5 s and below are finer than the analyst pick precision.</span></li>
+    <li><b>Recommendation:</b> <span class="muted">keep 3 s, or use 2 s (one bad event removed, nothing else changes). Going below 1 s throws away stations and events without improving accuracy. The cutoff is also the association window, so a tight cut cannot pick up a better candidate pick that sits a little further from the prediction.</span></li>
+  </ul>
+</section>
+<script>
+const XRES=__XRES__;
+addEventListener('DOMContentLoaded',()=>{
+  const NS='http://www.w3.org/2000/svg',mk=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e};
+  const R=XRES.R,lab=r=>r+' s';let M='a4';
+  function draw(){
+    const rows=XRES.rows.filter(r=>r.m===M);
+    document.getElementById('t-xr').innerHTML=rows.map(r=>`<tr${r.r===3?' class="best"':''}><td class="num">${r.r} s${r.r===3?' (current)':''}</td><td class="r num">${r.n}</td><td class="r num">${r.med.toFixed(2)}</td><td class="r num">${r.p75.toFixed(2)}</td><td class="r num">${Math.round(r.w3*100)}%</td><td class="r num">${r.nsta}</td><td class="r num">${r.mis.toFixed(2)}</td><td class="r num">${Math.round(r.vb*100)}%</td></tr>`).join('');
+    // paired error
+    let svg=document.getElementById('c-xr-pair');svg.innerHTML='';const W=480,H=290,m={l:46,r:16,t:28,b:40},P=XRES.paired[M];
+    const xs=i=>m.l+(W-m.l-m.r)*(i+.5)/R.length,Y=Math.ceil(Math.max(...P.p75)+.5),ys=v=>H-m.b-(H-m.t-m.b)*v/Y;
+    axes(svg,W,H,m,xs,ys,R.map((_,i)=>i),[0,Y/2,Y].map(v=>Math.round(v*10)/10),'residual cutoff','km from ESEC',`Same ${P.n} events at every cutoff`,i=>lab(R[i]),v=>v);
+    [['med',[]],['p75',['4','3']]].forEach(([k,d])=>{let p='';P[k].forEach((v,i)=>p+=(i?'L':'M')+xs(i)+','+ys(v));mk('path',{d:p,fill:'none',stroke:'var(--accent)','stroke-width':k==='med'?2.5:2,'stroke-dasharray':d.join(' ')},svg);
+      P[k].forEach((v,i)=>{const c=mk('circle',{cx:xs(i),cy:ys(v),r:k==='med'?5:4,fill:k==='med'?'var(--accent)':'var(--surface)',stroke:'var(--accent)','stroke-width':2},svg);
+        c.addEventListener('mousemove',e=>showTip(e,`<b>${lab(R[i])}</b><br>${k==='med'?'median':'75th pct'} ${v} km (${P.n} events)`));c.addEventListener('mouseleave',hideTip)});});
+    P.med.forEach((v,i)=>{mk('text',{x:xs(i),y:ys(v)-9,'text-anchor':'middle',class:'lbl'},svg).textContent=v.toFixed(1)});
+    // events located
+    svg=document.getElementById('c-xr-n');svg.innerHTML='';const N=Math.max(...rows.map(r=>r.n)),Yn=Math.ceil(N/10)*10+5,yn=v=>H-m.b-(H-m.t-m.b)*v/Yn,bw=(W-m.l-m.r)/R.length*.55;
+    axes(svg,W,H,m,xs,yn,R.map((_,i)=>i),[0,Math.round(Yn/2),Yn],'residual cutoff','events located','Events located',i=>lab(R[i]),v=>v);
+    rows.forEach((r,i)=>{const y=yn(r.n),h=H-m.b-y;const b=mk('path',{d:`M${xs(i)-bw/2},${H-m.b}V${y+4}q0,-4 4,-4h${bw-8}q4,0 4,4V${H-m.b}Z`,fill:r.r===3?'var(--accent)':'var(--accent-soft)',stroke:'var(--accent)'},svg);
+      b.addEventListener('mousemove',e=>showTip(e,`<b>${lab(r.r)}</b><br>${r.n} events located<br>median ${r.nsta} stations · misfit ${r.mis} s`));b.addEventListener('mouseleave',hideTip);
+      mk('text',{x:xs(i),y:y-6,'text-anchor':'middle',class:'lbl'},svg).textContent=r.n;
+      mk('text',{x:xs(i),y:H-m.b-8,'text-anchor':'middle',style:`fill:${r.r===3?'var(--surface)':'var(--fg)'}`},svg).textContent=r.nsta+' sta'});
+  }
+  document.querySelectorAll('#xr-m button').forEach(b=>b.onclick=()=>{M=b.dataset.m;document.querySelectorAll('#xr-m button').forEach(c=>c.setAttribute('aria-pressed',c===b));draw()});
+  draw();
+});
+</script>

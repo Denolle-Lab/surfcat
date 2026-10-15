@@ -38,47 +38,58 @@ def km(lat1, lon1, lat2, lon2):
     return np.hypot((lon2 - lon1) * 111.32 * np.cos(np.radians(lat1)), (lat2 - lat1) * 110.57)
 
 
+def envelopes(r, sta):
+    """(filtered 1-8 Hz stream, smoothed envelope stream or None) for one events.csv row,
+    exactly as XCOR gets them; None if the waveform file is missing."""
+    p = os.path.join(OUT, 'waveforms', str(r.eventid), 'event.mseed')
+    if not os.path.exists(p):
+        return None, None
+    t = UTCDateTime(r.start.to_pydatetime())
+    st0 = read(p).select(channel='??Z')
+    st = Stream()
+    for ns in sorted({(tr.stats.network, tr.stats.station) for tr in st0}):
+        s = st0.select(network=ns[0], station=ns[1])
+        band = next((b for b in PREF if s.select(channel=b + 'Z')), None)
+        s = s.select(channel=band + 'Z').copy() if band else Stream()
+        if len(s) != 1 or ns not in sta.index:                # gaps -> dropped, as in locate_events.py
+            continue
+        tr = s[0]
+        tr.trim(t - PRE, t + POST)
+        if tr.stats.npts < 60 * tr.stats.sampling_rate:
+            continue
+        tr.stats.coordinates = AttribDict(latitude=sta.loc[ns].lat, longitude=sta.loc[ns].lon,
+                                          elevation=sta.loc[ns].elev_m)
+        st += tr
+    f = st.copy()
+    f.detrend('demean')
+    f.taper(max_percentage=None, max_length=5)
+    f.resample(FS_WF)
+    f.filter('bandpass', freqmin=FREQMIN, freqmax=FREQMAX, corners=3, zerophase=True)
+    f = Stream([tr for tr in f if np.isfinite(snr(tr)) and snr(tr) >= SNR_MIN])
+    if len(f) < 3:
+        return f, None
+    e = f.copy()
+    for tr in e:
+        if tr.stats.npts % 2 == 1:
+            tr.trim(tr.stats.starttime, tr.stats.endtime + 1.0 / tr.stats.sampling_rate, pad=True, fill_value=0)
+        tr.data = envelope(tr.data)
+        tr.resample(FS_ENV)
+    e.filter('lowpass', freq=LOWPASS)
+    e.trim(f[0].stats.starttime + DT, f[0].stats.endtime - DT)
+    return f, e
+
+
 def main():
     from enveloc.core import XCOR
     ev = pd.read_csv(os.path.join(OUT, 'events.csv'), parse_dates=['start'])
     sta = pd.read_csv(os.path.join(OUT, 'stations.csv')).set_index(['net', 'sta'])
     rows = []
     for r in ev.itertuples():
-        p = os.path.join(OUT, 'waveforms', str(r.eventid), 'event.mseed')
-        if not os.path.exists(p):
+        f, e = envelopes(r, sta)
+        if f is None:
             continue
-        t = UTCDateTime(r.start.to_pydatetime())
-        st0 = read(p).select(channel='??Z')
-        st = Stream()
-        for ns in sorted({(tr.stats.network, tr.stats.station) for tr in st0}):
-            s = st0.select(network=ns[0], station=ns[1])
-            band = next((b for b in PREF if s.select(channel=b + 'Z')), None)
-            s = s.select(channel=band + 'Z').copy() if band else Stream()
-            if len(s) != 1 or ns not in sta.index:                # gaps -> dropped, as in locate_events.py
-                continue
-            tr = s[0]
-            tr.trim(t - PRE, t + POST)
-            if tr.stats.npts < 60 * tr.stats.sampling_rate:
-                continue
-            tr.stats.coordinates = AttribDict(latitude=sta.loc[ns].lat, longitude=sta.loc[ns].lon,
-                                              elevation=sta.loc[ns].elev_m)
-            st += tr
-        f = st.copy()
-        f.detrend('demean')
-        f.taper(max_percentage=None, max_length=5)
-        f.resample(FS_WF)
-        f.filter('bandpass', freqmin=FREQMIN, freqmax=FREQMAX, corners=3, zerophase=True)
-        f = Stream([tr for tr in f if np.isfinite(snr(tr)) and snr(tr) >= SNR_MIN])
         row = dict(eventid=r.eventid, name=r.name, n_traces=len(f), lat=np.nan, lon=np.nan)
-        if len(f) >= 3:
-            e = f.copy()
-            for tr in e:
-                if tr.stats.npts % 2 == 1:
-                    tr.trim(tr.stats.starttime, tr.stats.endtime + 1.0 / tr.stats.sampling_rate, pad=True, fill_value=0)
-                tr.data = envelope(tr.data)
-                tr.resample(FS_ENV)
-            e.filter('lowpass', freq=LOWPASS)
-            e.trim(f[0].stats.starttime + DT, f[0].stats.endtime - DT)
+        if e is not None:
             try:
                 with contextlib.redirect_stdout(io.StringIO()):
                     loc = XCOR(e, plot=False, interact=False).locate()

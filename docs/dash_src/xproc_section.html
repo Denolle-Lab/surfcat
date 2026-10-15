@@ -1,0 +1,301 @@
+<!-- ===================== 14 OCT: HOW EACH METHOD LOCATES ===================== -->
+<style>
+.xp-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.xp-ctl .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+.xp-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;counter-reset:s;padding:0;margin:0;list-style:none}
+.xp-steps li{counter-increment:s;font-size:.84rem;color:var(--muted);border-top:3px solid var(--line);padding-top:8px;cursor:pointer;line-height:1.35}
+.xp-steps li::before{content:counter(s) " ";font:600 .78rem var(--f-mono);color:var(--accent)}
+.xp-steps li.on{border-color:var(--accent);color:var(--fg)}
+.xp-steps li:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:700px){.xp-steps{grid-template-columns:1fr 1fr}}
+.xp-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px}
+@media (max-width:860px){.xp-grid{grid-template-columns:1fr}}
+.xp-grid canvas{width:100%;display:block;border-radius:6px;background:var(--sunk)}
+#xp-map{cursor:crosshair}
+.xp-sub{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:32px}
+.xp-sub select{font:500 .82rem var(--f-body);color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:5px 8px;max-width:100%}
+.xp-read{font-size:.9rem;line-height:1.55;border-left:3px solid var(--accent);padding-left:12px}
+.xp-read .num{font-family:var(--f-mono)}
+.xp-eq{font:500 .84rem/1.5 var(--f-mono);background:var(--sunk);border-radius:6px;padding:8px 10px;margin-top:6px;overflow-x:auto}
+.xp-ramp{display:inline-block;width:90px;height:9px;border-radius:2px;vertical-align:-1px;margin:0 6px}
+</style>
+<section id="xproc">
+  <div class="head"><div class="eyebrow">20 · Latest · 14 Oct</div><h2>How each method turns waveforms into a location, step by step</h2>
+  <p class="muted">Section 19 compares the final locations. This section opens up the three methods and shows every step on two Mount Rainier events. All the numbers come from re-running the code behind section 19, and each re-run lands where that run did: the pick locator and env-loc exactly, AmpLoc within one grid step (≤ 0.34 km). <b>Click the map</b> in the grid-search steps to test any other source position and see why it fits worse.</p></div>
+  <div class="card stage">
+    <div class="xp-ctl" role="group" aria-label="Event and method">
+      <span class="xl-meta">Event</span><span id="xp-evs" class="xp-ctl"></span><span class="sep"></span>
+      <span class="xl-meta">Method</span>
+      <button class="b" data-m="pick" aria-pressed="true">Picks (v4)</button>
+      <button class="b" data-m="env" aria-pressed="false">env-loc</button>
+      <button class="b" data-m="amp" aria-pressed="false">AmpLoc</button>
+    </div>
+    <ol class="xp-steps" id="xp-steps"></ol>
+    <div class="xp-sub" id="xp-sub"></div>
+    <div class="xp-grid">
+      <div><canvas id="xp-a" height="440" aria-label="Plot for the current step"></canvas></div>
+      <div><canvas id="xp-map" height="440" aria-label="Map, 28 km across, centred on the ESEC location; click to test a source position"></canvas></div>
+    </div>
+    <div class="xp-read" id="xp-read" aria-live="polite"></div>
+    <div class="legend" id="xp-leg"></div>
+  </div>
+  <ul class="find" id="xp-find">__XPFIND__</ul>
+</section>
+<script>
+const XPROC=__XPROC__;
+addEventListener('DOMContentLoaded',()=>{
+  const $=id=>document.getElementById(id);
+  const A=$('xp-a'),MAP=$('xp-map'),RD=$('xp-read'),SUB=$('xp-sub'),LEG=$('xp-leg');
+  const COL={pick:'--v4',env:'--tri',amp:'--w03'};
+  const u8=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0));
+  const i8=b=>{const a=u8(b);return new Int8Array(a.buffer)};
+  const u16=b=>{const a=u8(b);return new Uint16Array(a.buffer)};
+  const memo=new Map();const dec=(k,b,f)=>{if(!memo.has(k))memo.set(k,f(b));return memo.get(k)};
+  const fmt=(v,d=1)=>Number(v).toFixed(d);
+  let S={ev:0,m:'pick',step:0,att:null,pair:null,win:null,probe:null};
+  const E=()=>XPROC.ev[S.ev];
+  const XL=()=>XLOC.ev.find(e=>e.id===E().id);
+  function fit(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1,h=Math.min(440,Math.max(300,r.width*.95));c.style.height=h+'px';c.width=r.width*d;c.height=h*d;const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,r.width,h);return [g,r.width,h]}
+  const font=(g,s=10,w='')=>g.font=`${w} ${s}px ${css('--f-mono')}`;
+  function rgba(v,a){const c=css(v),h=c.replace('#','');const n=parseInt(h.length===3?h.split('').map(x=>x+x).join(''):h,16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`}
+
+  // ---------------- map ----------------
+  const hillImg={};let mapT=null;  // km <-> px transform of the last draw
+  // heat: {vals:Float32Array 0..1 (0 = best), rows, cols, x0,x1,y0,y1, southUp}
+  function heatCanvas(h,col){const c=document.createElement('canvas');c.width=h.cols;c.height=h.rows;const g=c.getContext('2d'),im=g.createImageData(h.cols,h.rows);
+    const n=parseInt(css(col).replace('#',''),16),R=n>>16&255,G=n>>8&255,B=n&255;
+    for(let r=0;r<h.rows;r++)for(let k=0;k<h.cols;k++){const v=h.vals[r*h.cols+k],rr=h.southUp?h.rows-1-r:r,o=4*(rr*h.cols+k),a=Math.pow(Math.max(0,1-v),2.2);im.data[o]=R;im.data[o+1]=G;im.data[o+2]=B;im.data[o+3]=Math.round(225*a)}
+    g.putImageData(im,0,0);return c}
+  function star(g,x,y,r){g.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr=i%2?r*.45:r;g.lineTo(x+rr*Math.cos(a),y+rr*Math.sin(a))}g.closePath()}
+  function drawMap(o){const [g,W,H]=fit(MAP),xl=XL(),half=xl.half,s=Math.min(W,H)/(2*half),ox=W/2,oy=H/2,P=(x,y)=>[ox+x*s,oy-y*s];mapT={s,ox,oy};
+    const im=hillImg[xl.id]||(hillImg[xl.id]=Object.assign(new Image(),{src:xl.hill,onload:draw}));
+    if(im.complete){g.globalAlpha=.8;g.drawImage(im,ox-half*s,oy-half*s,2*half*s,2*half*s);g.globalAlpha=1}
+    if(o.heat){const c=heatCanvas(o.heat,o.col);g.imageSmoothingEnabled=!!o.smooth;const [x0,y1]=P(o.heat.x0,o.heat.y1),[x1,y0]=P(o.heat.x1,o.heat.y0);g.drawImage(c,x0,y1,x1-x0,y0-y1);g.imageSmoothingEnabled=true}
+    if(o.nodes){g.fillStyle=css('--fg');g.globalAlpha=.35;o.nodes.forEach(([x,y])=>{const [px,py]=P(x,y);g.fillRect(px-1,py-1,2,2)});g.globalAlpha=1}
+    (o.circles||[]).forEach(c=>{const [x,y]=P(c.x,c.y);g.strokeStyle=css(c.col||'--fg');g.setLineDash(c.dash||[]);g.lineWidth=1.5;g.beginPath();g.arc(x,y,c.r*s,0,7);g.stroke();g.setLineDash([])});
+    (o.lines||[]).forEach(l=>{g.strokeStyle=css(l.col);g.lineWidth=l.w||2;g.setLineDash(l.dash||[]);g.beginPath();l.pts.forEach(([x,y],i)=>{const [px,py]=P(x,y);i?g.lineTo(px,py):g.moveTo(px,py)});g.stroke();g.setLineDash([])});
+    // scale bar
+    g.strokeStyle=css('--fg');g.lineWidth=2;g.beginPath();g.moveTo(12,H-14);g.lineTo(12+5*s,H-14);g.stroke();g.fillStyle=css('--fg');font(g,11);g.fillText('5 km',14,H-20);
+    // stations
+    (o.sta||[]).forEach(st=>{const [x,y]=P(st.x,st.y);if(x<-20||x>W+20||y<-20||y>H+20)return;const r=st.r||6;
+      g.beginPath();g.moveTo(x,y-r-1);g.lineTo(x+r,y+r-1);g.lineTo(x-r,y+r-1);g.closePath();g.fillStyle=st.fill?css(st.fill):css('--surface');g.globalAlpha=st.dim?.4:1;g.fill();g.strokeStyle=css(st.stroke||'--fg');g.lineWidth=st.stroke?2:1;g.stroke();
+      if(st.label!==false){g.fillStyle=css('--fg');font(g,10);g.fillText(st.sta,x+r+2,y+3)}g.globalAlpha=1});
+    // ESEC
+    const [ex,ey]=P(0,0);g.strokeStyle=css('--warn');g.lineWidth=1.5;g.beginPath();g.arc(ex,ey,Math.max(xl.unc,.05)*s,0,7);g.stroke();
+    star(g,ex,ey,10);g.fillStyle=css('--warn');g.fill();g.strokeStyle=css('--fg');g.lineWidth=1;g.stroke();
+    (o.marks||[]).forEach(m=>{const [x,y]=P(m.x,m.y),xc=Math.max(8,Math.min(W-8,x)),yc=Math.max(8,Math.min(H-8,y));
+      g.beginPath();if(m.shape==='x'){g.strokeStyle=css(m.col);g.lineWidth=2.5;g.moveTo(xc-6,yc-6);g.lineTo(xc+6,yc+6);g.moveTo(xc+6,yc-6);g.lineTo(xc-6,yc+6);g.stroke()}
+      else{g.arc(xc,yc,m.r||7,0,7);g.fillStyle=css(m.col);g.globalAlpha=m.a??1;g.fill();g.globalAlpha=1;g.strokeStyle=css('--surface');g.lineWidth=2;g.stroke()}
+      if(m.label){g.fillStyle=css('--fg');font(g,10,'600');g.fillText(m.label,xc+9,yc-6)}
+      if(xc!==x||yc!==y){g.fillStyle=css(m.col);font(g,10);g.fillText('off map →',xc-60,yc+16)}});
+    if(o.probe){const [x,y]=P(...o.probe);g.strokeStyle=css('--fg');g.lineWidth=1.5;g.beginPath();g.arc(x,y,9,0,7);g.moveTo(x-13,y);g.lineTo(x+13,y);g.moveTo(x,y-13);g.lineTo(x,y+13);g.stroke()}
+    if(o.ramp){g.fillStyle=css('--surface');g.globalAlpha=.85;g.fillRect(W-150,6,144,34);g.globalAlpha=1;const gr=g.createLinearGradient(W-142,0,W-14,0);gr.addColorStop(0,rgba(o.col,.9));gr.addColorStop(1,rgba(o.col,0));g.fillStyle=gr;g.fillRect(W-142,24,128,8);
+      g.fillStyle=css('--fg');font(g,10);g.fillText(o.ramp[0],W-142,19);const tw=g.measureText(o.ramp[1]).width;g.fillText(o.ramp[1],W-14-tw,19)}
+  }
+  MAP.addEventListener('click',ev=>{if(!mapT)return;const r=MAP.getBoundingClientRect();const x=(ev.clientX-r.left-mapT.ox)/mapT.s,y=-(ev.clientY-r.top-mapT.oy)/mapT.s;S.probe=[x,y];
+    const st=STEPS[S.m][S.step];if(!st.click){S.step=STEPS[S.m].findIndex(q=>q.click)}draw()});
+
+  // ---------------- shared plot helpers ----------------
+  function frame(g,W,H,m,xs,ys,xt,yt,xl,yl,fx=v=>v,fy=v=>v){g.strokeStyle=css('--line');g.fillStyle=css('--muted');g.lineWidth=1;font(g,10);
+    xt.forEach(v=>{const x=xs(v);g.beginPath();g.moveTo(x,m.t);g.lineTo(x,H-m.b);g.stroke();const s=String(fx(v));g.fillText(s,x-g.measureText(s).width/2,H-m.b+14)});
+    yt.forEach(v=>{const y=ys(v);g.beginPath();g.moveTo(m.l,y);g.lineTo(W-m.r,y);g.stroke();const s=String(fy(v));g.fillText(s,m.l-6-g.measureText(s).width,y+3)});
+    g.fillStyle=css('--muted');if(xl){const w=g.measureText(xl).width;g.fillText(xl,(m.l+W-m.r)/2-w/2,H-m.b+28)}
+    if(yl){g.save();g.translate(12,(m.t+H-m.b)/2);g.rotate(-Math.PI/2);const w=g.measureText(yl).width;g.fillText(yl,-w/2,0);g.restore()}}
+  // record section: rows [{sta, wf:Int8Array, over:[{arr,max,col,fill}], ticks:[{t,col,w,dash}], dim, note}]
+  function record(g,W,H,rows,T,o={}){const m={l:8,r:o.r??64,t:10,b:30},n=rows.length,row=(H-m.t-m.b)/Math.max(n,1),hz=10,t0=-30;
+    const xs=t=>m.l+(W-m.l-m.r)*(t-T[0])/(T[1]-T[0]);
+    g.strokeStyle=css('--line');g.fillStyle=css('--muted');font(g,10);for(let t=Math.ceil(T[0]/10)*10;t<=T[1];t+=10){const x=xs(t);g.beginPath();g.moveTo(x,m.t);g.lineTo(x,H-m.b);g.stroke();g.fillText(t+' s',x-10,H-m.b+13)}
+    g.fillText('s from ESEC start',m.l,H-4);
+    (o.boxes||[]).forEach(b=>{g.fillStyle=css(b.col);g.globalAlpha=b.a;g.fillRect(xs(b.t0),m.t,xs(b.t1)-xs(b.t0),H-m.t-m.b);g.globalAlpha=1});
+    const i0=Math.max(0,Math.floor((T[0]-t0)*hz)),i1=Math.floor((T[1]-t0)*hz);
+    rows.forEach((r,k)=>{const y0=m.t+row*(k+.5);g.globalAlpha=r.dim?.35:1;
+      (r.under||[]).forEach(u=>{g.fillStyle=css(u.col);g.globalAlpha=(r.dim?.35:1)*u.a;for(let i=i0;i<i1;i++)if(u.mask[i]){g.fillRect(xs(t0+i/hz),y0-row*.5,(W-m.l-m.r)/((T[1]-T[0])*hz)+.5,row)}g.globalAlpha=r.dim?.35:1});
+      if(r.wf){g.strokeStyle=css(r.wfcol||'--fg');g.lineWidth=.6;g.beginPath();for(let i=i0;i<i1;i++){const x=xs(t0+i/hz),y=y0-r.wf[i]/127*row*.46;i>i0?g.lineTo(x,y):g.moveTo(x,y)}g.stroke()}
+      (r.over||[]).forEach(ov=>{g.beginPath();let first=true;for(let i=i0;i<i1;i++){const v=ov.arr[i]/ov.max;const x=xs(t0+i/hz),y=y0+row*.46-v*row*.92;if(ov.min!=null&&v<ov.min){first=true;continue}first?g.moveTo(x,y):g.lineTo(x,y);first=false}
+        if(ov.fill){g.lineTo(xs(t0+(i1-1)/hz),y0+row*.46);g.lineTo(xs(t0+i0/hz),y0+row*.46);g.closePath();g.fillStyle=rgba(ov.col,ov.fill);g.fill()}else{g.strokeStyle=css(ov.col);g.lineWidth=ov.w||1.4;g.setLineDash(ov.dash||[]);g.stroke();g.setLineDash([])}});
+      if(r.hline!=null){const y=y0+row*.46-r.hline*row*.92;g.strokeStyle=css('--muted');g.setLineDash([2,3]);g.lineWidth=1;g.beginPath();g.moveTo(m.l,y);g.lineTo(W-m.r,y);g.stroke();g.setLineDash([])}
+      (r.ticks||[]).forEach(tk=>{if(tk.t<T[0]||tk.t>T[1])return;g.strokeStyle=css(tk.col);g.lineWidth=tk.w||2;g.setLineDash(tk.dash||[]);g.beginPath();g.moveTo(xs(tk.t),y0-row*.48);g.lineTo(xs(tk.t),y0+row*.48);g.stroke();g.setLineDash([])});
+      g.fillStyle=css('--fg');font(g,10);g.fillText(r.sta,W-m.r+5,y0+3);if(r.note){g.fillStyle=css('--muted');font(g,9);g.fillText(r.note,W-m.r+5,y0+13)}g.globalAlpha=1});
+    return xs}
+
+  // ---------------- PICKS ----------------
+  const PK={
+    d:()=>E().pick,
+    tr(){const d=this.d();return dec('p'+E().id,0,()=>d.traces.map(t=>({sta:t.sta,wf:i8(t.wf),p:u8(t.p),e:u8(t.e),veto:(()=>{const b=u8(t.veto),o=new Uint8Array(b.length*8);for(let i=0;i<o.length;i++)o[i]=b[i>>3]>>(7-(i&7))&1;return o})()})))},
+    z(){const gr=this.d().grid;return dec('pz'+E().id,0,()=>{const a=u8(gr.z),o=new Float32Array(a.length);for(let i=0;i<a.length;i++)o[i]=gr.zlo+a[i]/255*(gr.zhi-gr.zlo);return o})},
+    heat(key){const gr=this.d().grid;const a=dec('ph'+key+E().id,0,()=>{const q=u8(gr[key]),o=new Float32Array(q.length);for(let i=0;i<q.length;i++)o[i]=q[i]/255;return o});return {vals:a,rows:gr.n,cols:gr.n,x0:-gr.half-gr.step/2,x1:gr.half+gr.step/2,y0:-gr.half-gr.step/2,y1:gr.half+gr.step/2}},
+    nodeZ(x,y){const gr=this.d().grid,c=Math.round((x+gr.half)/gr.step),r=Math.round((gr.half-y)/gr.step);if(c<0||r<0||c>=gr.n||r>=gr.n)return 1.5;return this.z()[r*gr.n+c]},
+    // misfit of a pick set at (x, y): min over velocity of mean |r - median r|
+    evalAt(st,x,y){const d=this.d(),z=this.nodeZ(x,y),dist=st.sta.map(s=>{const q=d.sxy[s];return Math.hypot(q[0]-x,q[1]-y,q[2]-z)});let best={m:1e9};
+      for(let v=d.vels[0];v<=d.vels[1]+1e-9;v+=.1){const r=st.t.map((t,i)=>t-dist[i]/v),s=[...r].sort((a,b)=>a-b),n=s.length,t0=n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2,m=r.reduce((a,b)=>a+Math.abs(b-t0),0)/n;if(m<best.m)best={m,v:Math.round(v*10)/10,t0}}
+      best.dist=dist;best.res=st.t.map((t,i)=>t-dist[i]/best.v-best.t0);return best},
+    rows(T){const d=this.d(),tr=this.tr(),last=d.steps[d.steps.length-1],L=E().pick.steps.at(-1);
+      const ord=tr.filter(t=>d.sxy[t.sta]).sort((a,b)=>Math.hypot(d.sxy[a.sta][0]-L.x,d.sxy[a.sta][1]-L.y)-Math.hypot(d.sxy[b.sta][0]-L.x,d.sxy[b.sta][1]-L.y));
+      return ord.concat(tr.filter(t=>!d.sxy[t.sta]))}
+  };
+  function tdPlot(g,W,H,st,b,o={}){const d=PK.d(),m={l:48,r:16,t:16,b:40},D=Math.max(...b.dist)*1.08+1,tt=st.t,tmin=Math.min(...tt,b.t0)-3,tmax=Math.max(...tt)+3;
+    const xs=v=>m.l+(W-m.l-m.r)*v/D,ys=v=>H-m.b-(H-m.t-m.b)*(v-tmin)/(tmax-tmin);
+    const step=D>30?10:D>12?5:2;frame(g,W,H,m,xs,ys,[...Array(Math.floor(D/step)+1).keys()].map(i=>i*step),[...Array(6).keys()].map(i=>Math.round(tmin+(tmax-tmin)*i/5)),'distance from the trial source (km, 3D)','pick time (s)');
+    // ±maxres band around the line
+    g.fillStyle=rgba('--v4',.1);g.beginPath();g.moveTo(xs(0),ys(b.t0+d.maxres));g.lineTo(xs(D),ys(b.t0+D/b.v+d.maxres));g.lineTo(xs(D),ys(b.t0+D/b.v-d.maxres));g.lineTo(xs(0),ys(b.t0-d.maxres));g.closePath();g.fill();
+    g.strokeStyle=css('--v4');g.lineWidth=2;g.beginPath();g.moveTo(xs(0),ys(b.t0));g.lineTo(xs(D),ys(b.t0+D/b.v));g.stroke();
+    st.sta.forEach((s,i)=>{const x=xs(b.dist[i]),y=ys(tt[i]),bad=Math.abs(b.res[i])>d.maxres,dr=o.drop===s;
+      g.strokeStyle=css('--muted');g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(x,ys(b.t0+b.dist[i]/b.v));g.stroke();
+      g.beginPath();g.arc(x,y,dr?6:4.5,0,7);g.fillStyle=css(dr?'--bad':bad?'--warn':'--fg');g.fill();g.strokeStyle=css('--surface');g.lineWidth=1.5;g.stroke();
+      g.fillStyle=css(dr?'--bad':'--fg');font(g,9,dr?'600':'');g.fillText(s+(dr?' ✕ dropped':''),x+6,y-5)});
+    g.fillStyle=css('--fg');font(g,11,'600');g.fillText(`v = ${fmt(b.v)} km/s · origin ${fmt(b.t0)} s · misfit ${fmt(b.m,2)} s`,m.l+6,m.t+12)}
+  function vCurve(g,W,H,curve,v){const m={l:48,r:16,t:16,b:36},ys0=curve.map(c=>c[1]),lo=0,hi=Math.max(...ys0)*1.1,xs=x=>m.l+(W-m.l-m.r)*(x-1.5)/2,ys=y=>H-m.b-(H-m.t-m.b)*(y-lo)/(hi-lo);
+    frame(g,W,H,m,xs,ys,[1.5,2,2.5,3,3.5],[0,hi/2,hi].map(x=>Math.round(x*100)/100),'apparent velocity tried (km/s)','best misfit (s)');
+    g.strokeStyle=css('--v4');g.lineWidth=2;g.beginPath();curve.forEach(([x,y],i)=>i?g.lineTo(xs(x),ys(y)):g.moveTo(xs(x),ys(y)));g.stroke();
+    const c=curve.find(q=>Math.abs(q[0]-v)<.01);if(c){g.beginPath();g.arc(xs(c[0]),ys(c[1]),5,0,7);g.fillStyle=css('--v4');g.fill()}
+    if(v>=3.49||v<=1.51){g.fillStyle=css('--warn');font(g,10,'600');g.fillText('best v sits on the search bound',m.l+8,m.t+10)}}
+
+  // ---------------- ENV ----------------
+  const EN={d:()=>E().env,
+    tr(){const d=this.d();return dec('e'+E().id,0,()=>d.traces.map(t=>({sta:t.sta,used:t.used,wf:i8(t.wf),env:t.env?u8(t.env):null})))},
+    tt(){const d=this.d();return dec('ett'+E().id,0,()=>d.tt.map(b=>u16(b)))},
+    curve(p){return dec('ec'+E().id+'_'+p.i+'_'+p.j,0,()=>u8(p.curve))},
+    grid(){const gr=this.d().grid;return gr},
+    heat(){const gr=this.grid(),q=dec('eh'+E().id,0,()=>u8(gr.m)),v=new Float32Array(q.length);for(let i=0;i<q.length;i++)v[i]=q[i]/255;
+      const dx=gr.x[1]-gr.x[0],dy=gr.y[1]-gr.y[0];return {vals:v,rows:gr.rows,cols:gr.cols,x0:gr.x[0]-dx/2,x1:gr.x.at(-1)+dx/2,y0:gr.y[0]-dy/2,y1:gr.y.at(-1)+dy/2,southUp:true}},
+    node(x,y){const gr=this.grid();let bi=0,bj=0;gr.y.forEach((v,i)=>{if(Math.abs(v-y)<Math.abs(gr.y[bi]-y))bi=i});gr.x.forEach((v,j)=>{if(Math.abs(v-x)<Math.abs(gr.x[bj]-x))bj=j});return [bi,bj]},
+    pred(p,[r,c]){const tt=this.tt(),k=r*this.grid().cols+c;return (tt[p.j][k]-tt[p.i][k])/100},
+    misAt(rc){const d=this.d(),n=2*Math.round(d.mlag_s*d.fs_env)+1;let s=0,w=0;d.pairs.forEach(p=>{if(p.w<=0)return;const lag=this.pred(p,rc);if(Math.abs(lag)>d.mlag_s)return;const cv=this.curve(p),k=Math.round((lag+d.mlag_s)*d.fs_env);s+=p.w*Math.abs(p.c-cv[Math.max(0,Math.min(n-1,k))]/255);w++});return s/Math.max(w,1)}
+  };
+  // ---------------- AMP ----------------
+  const AM={d:()=>E().amp,
+    tr(){const d=this.d();return dec('a'+E().id,0,()=>d.traces.map(t=>({sta:t.sta,wf:i8(t.wf)})))},
+    heat(w){const gr=this.d().grid,q=dec('ah'+E().id+'_'+w.w,0,()=>u8(w.m)),v=new Float32Array(q.length);
+      // stretch 0..1 misfit so the best region reads: map [min, min + 0.35] -> [0, 1]
+      let lo=255;for(const x of q)lo=Math.min(lo,x);for(let i=0;i<q.length;i++)v[i]=Math.min(1,(q[i]-lo)/255/.35);
+      return {vals:v,rows:gr.n,cols:gr.n,x0:-gr.half-gr.step/2,x1:gr.half+gr.step/2,y0:-gr.half-gr.step/2,y1:gr.half+gr.step/2}},
+    fitAt(w,x,y){const d=this.d(),deps=[];for(let z=-4.3;z<=1.71;z+=.5)deps.push(Math.round(z*10)/10);let best=null;
+      for(const z of deps){const r=w.sta.map(s=>{const q=d.sxy[s];return Math.hypot(q[0]-x,q[1]-y,z+q[2])}),X=r.map(Math.log),Y=w.amp.map((a,i)=>Math.log(a*1e-6)+d.B*r[i]);
+        const n=X.length,mx=X.reduce((a,b)=>a+b)/n,my=Y.reduce((a,b)=>a+b)/n;let sxy=0,sxx=0,syy=0;for(let i=0;i<n;i++){sxy+=(X[i]-mx)*(Y[i]-my);sxx+=(X[i]-mx)**2;syy+=(Y[i]-my)**2}
+        const slope=sxy/sxx,r2=sxy*sxy/(sxx*syy),mis=slope<0&&slope>-10?1-r2:1;if(!best||mis<best.mis)best={mis,r2,slope,c:my-slope*mx,X,Y,z,r}}
+      return best}
+  };
+  function decayPlot(g,W,H,f,w,lab){const m={l:52,r:16,t:20,b:40},xlo=Math.min(...f.X)-.2,xhi=Math.max(...f.X)+.2,ylo=Math.min(...f.Y)-.5,yhi=Math.max(...f.Y)+.5;
+    const xs=v=>m.l+(W-m.l-m.r)*(v-xlo)/(xhi-xlo),ys=v=>H-m.b-(H-m.t-m.b)*(v-ylo)/(yhi-ylo);
+    const kms=[.5,1,2,5,10,20,40].filter(k=>Math.log(k)>=xlo&&Math.log(k)<=xhi);
+    frame(g,W,H,m,xs,ys,kms.map(Math.log),[...Array(5).keys()].map(i=>Math.round((ylo+(yhi-ylo)*i/4)*10)/10),'distance from the trial source (km, log scale)','ln A + B·r',v=>Math.round(Math.exp(v)*10)/10);
+    g.strokeStyle=css('--w03');g.lineWidth=2;g.beginPath();g.moveTo(xs(xlo),ys(f.c+f.slope*xlo));g.lineTo(xs(xhi),ys(f.c+f.slope*xhi));g.stroke();
+    f.X.forEach((x,i)=>{const y=ys(f.Y[i]);g.strokeStyle=css('--muted');g.lineWidth=1;g.beginPath();g.moveTo(xs(x),y);g.lineTo(xs(x),ys(f.c+f.slope*x));g.stroke();
+      g.beginPath();g.arc(xs(x),y,4.5,0,7);g.fillStyle=css('--fg');g.fill();g.fillStyle=css('--fg');font(g,9);g.fillText(w.sta[i],xs(x)+6,y-4)});
+    g.fillStyle=css('--fg');font(g,11,'600');g.fillText(`${lab}: R² ${fmt(f.r2,2)} · slope ${fmt(f.slope,2)} · misfit 1 − R² = ${fmt(f.mis,2)}`,m.l+4,m.t-6)}
+
+  // ---------------- step definitions ----------------
+  const L4=()=>E().pick.steps.at(-1);
+  const STEPS={
+  pick:[
+   {t:'Picker reads each station',draw(){const d=PK.d(),T=[-20,70],rows=PK.rows().map(t=>{const c=d.cand.filter(q=>q.sta===t.sta);return {sta:t.sta,wf:t.wf,under:[{mask:t.veto,col:'--bad',a:.18}],over:[{arr:t.p,max:255,col:'--v4',fill:.35},{arr:t.e,max:255,col:'--gau',w:1.4,dash:[3,2],min:.03}],hline:d.thr,ticks:c.map(q=>({t:q.t,col:'--v4',w:2}))}});
+      const [g,W,H]=fit(A);record(g,W,H,rows,T);
+      drawMap({sta:Object.entries(d.sxy).map(([s,q])=>({sta:s,x:q[0],y:q[1],fill:'--v4'}))});
+      const ns=new Set(d.cand.map(c=>c.sta)).size;
+      RD.innerHTML=`The v4 picker (mean of its three seeds) runs over every vertical trace and outputs, every 0.01 s, a probability that a <b>P onset</b> is there (filled, pink) and that an <b>earthquake</b> is there (dashed blue). A pick is a peak of P above the threshold <span class="num">${d.thr}</span> (dotted line), at least 5 s from the next one, between −60 and +150 s. If the earthquake class reaches 0.5 within ±3 s (red shading), the pick is vetoed. ${ns} stations get at least one candidate, ${d.cand.length} candidates in all (pink ticks).`;
+      LEG.innerHTML=lg([['--v4','P probability / candidate pick'],['--gau','earthquake probability (dashed)'],['--bad','earthquake veto zone']])}},
+   {t:'Keep one pick per station, near the first triggers',draw(){const d=PK.d(),T=[-20,70],c=d.centre;
+      const rows=PK.rows().map(t=>{const cs=d.cand.filter(q=>q.sta===t.sta),far=cs.length&&cs[0].far;return {sta:t.sta,wf:t.wf,dim:far||!cs.length,note:far?'> 20 km':!cs.length?'no pick':'',ticks:cs.map(q=>({t:q.t,col:'--v4',w:q.best?2.6:1.2,dash:q.best?[]:[2,3]}))}});
+      const [g,W,H]=fit(A);record(g,W,H,rows,T);
+      const best=d.cand.filter(q=>q.best).sort((a,b)=>a.t-b.t),first=new Set(best.slice(0,4).map(q=>q.sta));
+      drawMap({sta:Object.entries(d.sxy).map(([s,q])=>{const cq=d.cand.find(x=>x.sta===s);return {sta:s,x:q[0],y:q[1],fill:cq&&!cq.far?'--v4':null,stroke:first.has(s)?'--accent':null,dim:cq&&cq.far}}),
+        circles:[{x:c[0],y:c[1],r:d.maxd,col:'--accent',dash:[5,4]}],marks:[{x:c[0],y:c[1],col:'--accent',shape:'x',label:'median of 4 earliest'}]});
+      RD.innerHTML=`Each station keeps its highest-probability pick (solid tick; other candidates dotted). The <b>4 earliest</b> of those (green outline) mark roughly where the event is; their median position is the cross. Only stations within <span class="num">${d.maxd} km</span> of it are used (dashed circle), because distant stations mostly picked noise or a later phase. This leaves ${new Set(d.cand.filter(q=>!q.far).map(q=>q.sta)).size} stations for the grid search.`;
+      LEG.innerHTML=lg([['--v4','used station'],['--accent','4 earliest picks / 20 km cut']])}},
+   {t:'Grid search: every source position × every speed',click:true,draw(){const d=PK.d(),s0=d.steps[0],pr=S.probe||[s0.x,s0.y],b=PK.evalAt(s0,...pr);
+      const [g,W,H]=fit(A);const h1=H*.62;g.save();tdPlot(g,W,h1,s0,b);g.restore();g.save();g.translate(0,h1);vCurve(g,W,H-h1,d.curve,b.v);g.restore();
+      drawMap({heat:PK.heat('first'),col:'--v4',smooth:true,ramp:['low misfit','high'],sta:s0.sta.map(s=>({sta:s,x:d.sxy[s][0],y:d.sxy[s][1],fill:'--v4'})),
+        marks:[{x:s0.x,y:s0.y,col:'--v4',label:'best node'}],probe:S.probe});
+      RD.innerHTML=`For each trial source on a 0.25 km grid (on the DEM surface, 50 × 50 km) and each apparent speed from ${d.vels[0]} to ${d.vels[1]} km/s, the locator predicts when each station should see the onset (distance ÷ speed + origin time). The origin time is the median offset, and the misfit is the mean absolute residual: <div class="xp-eq">r<sub>i</sub> = t<sub>i</sub> − d<sub>i</sub>/v &nbsp;·&nbsp; t₀ = median(r) &nbsp;·&nbsp; misfit = mean |r<sub>i</sub> − t₀|</div> The map shows the misfit at each position (minimum over speed; darker = better). <b>Click the map</b> to put the source somewhere else: the dots then scatter off the line. ${S.probe?`Trial point: misfit <span class="num">${fmt(b.m,2)} s</span> vs <span class="num">${fmt(s0.mis,2)} s</span> at the best node.`:''} Bottom: best misfit for each speed. ${b.v>=3.49||b.v<=1.51?'Here the best speed sits on the edge of the allowed range, so speed and origin time are not well resolved.':''}`;
+      LEG.innerHTML=lg([['--v4','predicted onset (line, ±3 s band)'],['--fg','pick'],['--warn','residual > 3 s']])}},
+   {t:'Drop outliers, re-associate, relocate',draw(){const d=PK.d(),n=d.steps.length;if(S.att==null||S.att>=n)S.att=n-1;const s=d.steps[S.att];const b=PK.evalAt(s,s.x,s.y);b.v=s.v;b.t0=s.t0;b.m=s.mis;b.res=s.res;
+      SUB.innerHTML=n>1?`<button class="b" id="xp-ap">◀ attempt</button><span class="xl-meta num">attempt ${S.att+1} / ${n}</span><button class="b" id="xp-an">attempt ▶</button>`:'<span class="xl-meta">One attempt: no pick was more than 3 s off.</span>';
+      if(n>1){$('xp-ap').onclick=()=>{S.att=Math.max(0,S.att-1);draw()};$('xp-an').onclick=()=>{S.att=Math.min(n-1,S.att+1);draw()}}
+      const [g,W,H]=fit(A);tdPlot(g,W,H,s,b,{drop:s.drop});
+      const fin=d.steps[n-1],xl=XL();
+      drawMap({heat:PK.heat('final'),col:'--v4',smooth:true,ramp:['low misfit','high'],sta:s.sta.map(q=>({sta:q,x:d.sxy[q][0],y:d.sxy[q][1],fill:q===s.drop?'--bad':'--v4'})),
+        lines:[{pts:d.steps.slice(0,S.att+1).map(q=>[q.x,q.y]),col:'--v4',w:2,dash:[4,3]},{pts:[[fin.x,fin.y],[0,0]],col:'--muted',w:1,dash:[2,3]}],
+        marks:d.steps.slice(0,S.att+1).map((q,i)=>({x:q.x,y:q.y,col:'--v4',r:i===S.att?8:4,a:i===S.att?1:.5,label:i===S.att?`attempt ${i+1}`:''}))});
+      const err=Math.hypot(fin.x,fin.y);
+      RD.innerHTML=`A station that did not see the event picks noise, which drags the fit. So after each fit the pick with the largest residual is dropped if it is more than <span class="num">${d.maxres} s</span> off, and the event is relocated. Then, at every station, the candidate closest to the predicted time is taken (not necessarily the highest-probability one), and the loop repeats until nothing changes. ${s.drop?`<b>Attempt ${S.att+1}:</b> ${s.drop} is ${fmt(Math.abs(s.res[s.sta.indexOf(s.drop)]))} s off and is dropped.`:`<b>Attempt ${S.att+1}:</b> every residual is within ${d.maxres} s, so this is the final location.`} Final: ${fin.sta.length} stations, v ${fmt(fin.v)} km/s, <b>${fmt(err)} km from ESEC</b>.`;
+      LEG.innerHTML=lg([['--v4','location after each attempt'],['--bad','dropped pick']])}}
+  ],
+  env:[
+   {t:'Waveform → smooth envelope',draw(){const d=EN.d(),T=[-20,120],tr=EN.tr().slice().sort((a,b)=>(b.used-a.used)||(a.sta<b.sta?-1:1));
+      const rows=tr.map(t=>({sta:t.sta,wf:t.wf,wfcol:'--muted',dim:!t.used,note:t.used?'':(t.env?'dropped':'SNR < 5'),over:t.env?[{arr:t.env,max:255,col:'--tri',fill:.45}]:[]}));
+      const [g,W,H]=fit(A);record(g,W,H,rows,T);
+      drawMap({sta:d.sta.map((s,i)=>({sta:s,x:d.sxy[i][0],y:d.sxy[i][1],fill:'--tri'}))});
+      RD.innerHTML=`env-loc ignores onsets. Each vertical trace is band-passed <span class="num">${d.band[0]}–${d.band[1]} Hz</span> (grey). A trace is dropped if its 99th-percentile envelope is less than <span class="num">${d.snr_min}×</span> the median. The rest are turned into an envelope (Hilbert amplitude), resampled to 5 Hz and low-passed at <span class="num">${d.lowpass} Hz</span> (orange). That keeps only the slow rise and fall of energy over tens of seconds: the shape of the whole flow, not its first arrival. ${d.sta.length} stations remain.`;
+      LEG.innerHTML=lg([['--tri','smoothed envelope'],['--muted','1–8 Hz trace']])}},
+   {t:'Cross-correlate every station pair',click:true,draw(){const d=EN.d(),pairs=d.pairs.filter(p=>p.w>0).sort((a,b)=>b.w-a.w);if(S.pair==null||!pairs.includes(d.pairs[S.pair]))S.pair=d.pairs.indexOf(pairs[0]);const p=d.pairs[S.pair];
+      SUB.innerHTML=`<label class="xl-meta" for="xp-pair">Pair</label><select id="xp-pair">${pairs.slice(0,60).map(q=>`<option value="${d.pairs.indexOf(q)}"${q===p?' selected':''}>${d.sta[q.i]} – ${d.sta[q.j]} · C ${q.c} · lag ${q.lag} s</option>`).join('')}</select><span class="muted tiny">${d.npair_used} of ${d.npair} pairs carry weight</span>`;
+      $('xp-pair').onchange=e=>{S.pair=+e.target.value;draw()};
+      const rc=S.probe?EN.node(...S.probe):EN.node(...d.best),pl=EN.pred(p,rc),cv=EN.curve(p),n=cv.length;
+      const [g,W,H]=fit(A);const tr=EN.tr(),a=tr.find(t=>t.sta===d.sta[p.i]),b=tr.find(t=>t.sta===d.sta[p.j]);
+      // top: the two envelopes
+      const h1=H*.45;g.save();const rows=[{sta:d.sta[p.i],over:[{arr:a.env,max:255,col:'--tri',fill:.35}]},{sta:d.sta[p.j],over:[{arr:b.env,max:255,col:'--gau',fill:.35}]}];record(g,W,h1,rows,[-20,120]);g.restore();
+      // bottom: correlation vs lag
+      g.save();g.translate(0,h1);const H2=H-h1,m={l:48,r:16,t:22,b:36},xs=v=>m.l+(W-m.l-m.r)*(v+d.mlag_s)/(2*d.mlag_s),ys=v=>H2-m.b-(H2-m.t-m.b)*v;
+      frame(g,W,H2,m,xs,ys,[-d.mlag_s,-d.mlag_s/2,0,d.mlag_s/2,d.mlag_s].map(v=>Math.round(v)),[0,.5,1],`lag of ${d.sta[p.i]} relative to ${d.sta[p.j]} (s)`,'correlation');
+      g.strokeStyle=css('--tri');g.lineWidth=2;g.beginPath();for(let k=0;k<n;k++){const x=xs(-d.mlag_s+k/d.fs_env),y=ys(cv[k]/255);k?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();
+      const vl=(x,col,lab,dy)=>{if(Math.abs(x)>d.mlag_s)return;g.strokeStyle=css(col);g.lineWidth=1.5;g.setLineDash([4,3]);g.beginPath();g.moveTo(xs(x),m.t);g.lineTo(xs(x),H2-m.b);g.stroke();g.setLineDash([]);g.fillStyle=css(col);font(g,10,'600');g.fillText(lab,xs(x)+4,m.t+dy)};
+      vl(p.lag,'--fg',`observed peak ${p.lag} s`,0);const k=Math.round((pl+d.mlag_s)*d.fs_env),cp=Math.abs(pl)<=d.mlag_s?cv[Math.max(0,Math.min(n-1,k))]/255:NaN;vl(pl,'--accent',`predicted ${fmt(pl,1)} s → C ${fmt(cp,2)}`,14);g.restore();
+      drawMap({heat:EN.heat(),col:'--tri',ramp:['low misfit','high'],nodes:null,sta:d.sta.map((s,i)=>({sta:s,x:d.sxy[i][0],y:d.sxy[i][1],fill:(i===p.i||i===p.j)?'--tri':null,dim:!(i===p.i||i===p.j),label:i===p.i||i===p.j})),
+        lines:[{pts:[d.sxy[p.i],d.sxy[p.j]],col:'--tri',w:2}],marks:[{x:d.best[0],y:d.best[1],col:'--tri',label:'env-loc'}],probe:S.probe||d.best});
+      RD.innerHTML=`Every pair of envelopes is cross-correlated over lags up to ±${d.mlag_s} s. The peak gives the <b>observed</b> delay between the two stations (black dashed); here <span class="num">C = ${p.c}</span>, which is typical: after the 0.2 Hz smoothing ${Math.round(100*d.pairs.filter(q=>q.w>0&&q.c>.9).length/d.npair_used)}% of the weighted pairs correlate above 0.9, so the peaks are broad. A trial source predicts its own delay from S-wave travel times in a 1D model (green dashed). The worse the correlation at the predicted lag compared with the peak, the larger that pair's misfit. <b>Click the map</b> to move the trial source (crosshair) and watch the predicted lag move.`;
+      LEG.innerHTML=lg([['--tri',`${d.sta[p.i]} envelope / correlation`],['--gau',`${d.sta[p.j]} envelope`],['--accent','lag predicted by the trial source']])}},
+   {t:'Grid search over all pairs',click:true,draw(){const d=EN.d(),rc=S.probe?EN.node(...S.probe):EN.node(...d.best),used=d.pairs.filter(p=>p.w>0),gr=EN.grid();
+      const [g,W,H]=fit(A),m={l:48,r:16,t:24,b:40},pts=used.map(p=>[EN.pred(p,rc),p.lag]),M=Math.max(4,...pts.flat().map(Math.abs))*1.05;
+      const xs=v=>m.l+(W-m.l-m.r)*(v+M)/(2*M),ys=v=>H-m.b-(H-m.t-m.b)*(v+M)/(2*M);const tk=[-M,-M/2,0,M/2,M].map(v=>Math.round(v));
+      frame(g,W,H,m,xs,ys,tk,tk,'lag predicted by the trial source (s)','observed lag (s)');
+      g.strokeStyle=css('--muted');g.setLineDash([4,3]);g.beginPath();g.moveTo(xs(-M),ys(-M));g.lineTo(xs(M),ys(M));g.stroke();g.setLineDash([]);
+      const wm=Math.max(...used.map(p=>p.w));pts.forEach(([x,y],i)=>{g.beginPath();g.arc(xs(x),ys(y),2+3*used[i].w/wm,0,7);g.fillStyle=rgba('--tri',.55);g.fill()});
+      const mis=EN.misAt(rc),best=EN.misAt(EN.node(...d.best));g.fillStyle=css('--fg');font(g,11,'600');g.fillText(`trial node misfit ${fmt(mis,2)} (best node ${fmt(best,2)})`,m.l+6,m.t-8);
+      const nodes=[];gr.y.forEach(y=>gr.x.forEach(x=>nodes.push([x,y])));const dx=gr.x[1]-gr.x[0],dy=gr.y[1]-gr.y[0];
+      drawMap({heat:EN.heat(),col:'--tri',ramp:['low misfit','high'],nodes,sta:d.sta.map((s,i)=>({sta:s,x:d.sxy[i][0],y:d.sxy[i][1],fill:'--tri'})),
+        marks:[{x:d.best[0],y:d.best[1],col:'--tri',label:'env-loc'}],probe:[gr.x[rc[1]],gr.y[rc[0]]]});
+      RD.innerHTML=`Each grid node predicts a delay for every pair. Left: observed vs predicted delay for the ${used.length} weighted pairs at the trial node (dot size = weight). At the right source the dots fall on the 1:1 line. XCOR sums the weighted correlation loss over all pairs and takes the node with the smallest sum. <b>The grid is coarse:</b> nodes (grey dots) are <span class="num">${fmt(Math.abs(dx))} × ${fmt(Math.abs(dy))} km</span> apart and are not refined (no regrid), so env-loc cannot place a source more precisely than about half a cell. Its sub-2 km errors partly depend on where the nearest node happens to be. Best node depth ${d.depth} km. Click any cell to compare.`;
+      LEG.innerHTML=lg([['--tri','station pair (size = weight)'],['--muted','1:1 line / grid nodes']])}}
+  ],
+  amp:[
+   {t:'Measure amplitude in 15 s windows',draw(){const d=AM.d(),ws=d.wins;if(S.win==null||S.win>=ws.length)S.win=ws.findIndex(w=>w.amp.reduce((a,b)=>a+b)===Math.max(...ws.map(q=>q.amp.reduce((a,b)=>a+b))));const w=ws[S.win];winCtl(ws);
+      const T=[-20,d.pre+15*(ws.at(-1).w+1)+5],boxes=ws.map((q,i)=>({t0:d.pre+15*q.w,t1:d.pre+15*(q.w+1),col:i===S.win?'--w03':'--line',a:i===S.win?.22:(i%2?.25:.12)}));
+      const amax=Math.max(...w.amp),ord=AM.tr().slice().sort((a,b)=>(w.amp[w.sta.indexOf(b.sta)]??0)-(w.amp[w.sta.indexOf(a.sta)]??0));
+      const [g,W,H]=fit(A);record(g,W,H,ord.map(t=>{const k=w.sta.indexOf(t.sta);return {sta:t.sta,wf:t.wf,note:k>=0?fmt(w.amp[k],2)+' µm/s':''}}),T,{boxes,r:84});
+      drawMap({sta:w.sta.map((s,i)=>({sta:s,x:d.sxy[s][0],y:d.sxy[s][1],fill:'--w03',r:4+10*Math.sqrt(w.amp[i]/amax),label:w.amp[i]/amax>.15}))});
+      RD.innerHTML=`AmpLoc (Thelen et al.) uses how strong the shaking is, not when it starts. In consecutive 15 s windows around the ESEC time, it takes the peak of a running-average amplitude (SARA) of the 5–7 Hz band at each station (traces above, shape only). The amplitude is corrected for instrument response and for <b>site amplification</b> using station corrections built from earthquake coda (reference CC.OBSR). The correction is what makes stations comparable, and it exists only for Rainier. Map: triangle size = corrected amplitude in window ${S.win+1} (<span class="num">${w.start.slice(11)}</span> UTC). The strongest station is <b>${w.sta[w.amp.indexOf(amax)]}</b>.`;
+      LEG.innerHTML=lg([['--w03','selected window / amplitude']])}},
+   {t:'Fit amplitude decay at each node',click:true,draw(){const d=AM.d(),ws=d.wins;if(S.win==null)S.win=0;const w=ws[S.win];winCtl(ws);const pr=S.probe||w.best,f=AM.fitAt(w,...pr);
+      const [g,W,H]=fit(A);decayPlot(g,W,H,f,w,S.probe?'trial node':'best node');
+      drawMap({heat:AM.heat(w),col:'--w03',smooth:true,ramp:['high R²','low'],sta:w.sta.map(s=>({sta:s,x:d.sxy[s][0],y:d.sxy[s][1],fill:'--w03'})),marks:[{x:w.best[0],y:w.best[1],col:'--w03',label:'best node'}],probe:pr});
+      RD.innerHTML=`Amplitude falls with distance r from the source: geometric spreading plus anelastic loss, <div class="xp-eq">A = A₀ · rⁿ · exp(−B·r)</div>with attenuation B = π<i>f</i> / (<i>Q</i>β) = π·${d.f} / (${d.Q}·${d.beta}) = ${fmt(d.B,4)} per km (f = band centre in Hz, Q = quality factor, β = wave speed in km/s). Taking logs makes it a straight line: <span class="num">ln A + B·r = ln A₀ + n·ln r</span>. For a trial source, AmpLoc computes r to each station, fits that line by least squares and scores the node by <b>1 − R²</b> (an n ≥ 0 is rejected). The node where the amplitudes line up best is the location. <b>Click the map</b>: at a wrong node the points scatter. At the best node here R² is only <span class="num">${fmt(1-w.mis,2)}</span>, so even the best fit leaves a lot of scatter (site effects the correction misses, a source that is not a point).`;
+      LEG.innerHTML=lg([['--w03','fitted decay line'],['--fg','station']])}},
+   {t:'Repeat per window → a track',draw(){const d=AM.d(),ws=d.wins;if(S.win==null)S.win=0;const w=ws[S.win];winCtl(ws,true);
+      const [g,W,H]=fit(A),m={l:52,r:16,t:20,b:30},h=(H-m.t-m.b-56)/2,xs=i=>m.l+(W-m.l-m.r)*(i+.5)/ws.length;
+      const amp=ws.map(q=>q.amp.reduce((a,b)=>a+b)),am=Math.max(...amp);
+      const bar=(y0,vals,mx,lab,fx)=>{g.fillStyle=css('--muted');font(g,10);g.fillText(lab,m.l,y0-6);vals.forEach((v,i)=>{const bh=h*.85*v/mx,bw=(W-m.l-m.r)/ws.length*.6;g.fillStyle=i===S.win?css('--w03'):rgba('--w03',.4);g.beginPath();g.roundRect?g.roundRect(xs(i)-bw/2,y0+h-bh,bw,bh,[4,4,0,0]):g.rect(xs(i)-bw/2,y0+h-bh,bw,bh);g.fill();g.fillStyle=css('--fg');font(g,9);const s=fx(v);g.fillText(s,xs(i)-g.measureText(s).width/2,y0+h-bh-3)});
+        g.strokeStyle=css('--line');g.beginPath();g.moveTo(m.l,y0+h);g.lineTo(W-m.r,y0+h);g.stroke()};
+      bar(m.t+12,amp,am,'summed corrected amplitude (µm/s)',v=>fmt(v,1));bar(m.t+h+46,ws.map(q=>1-q.mis),1,'R² of the best node',v=>fmt(v,2));
+      g.fillStyle=css('--muted');font(g,10);ws.forEach((q,i)=>{const s=`${d.pre+15*q.w}…${d.pre+15*(q.w+1)} s`;g.fillText(s,xs(i)-g.measureText(s).width/2,H-m.b+14)});
+      drawMap({heat:AM.heat(w),col:'--w03',smooth:true,ramp:['high R²','low'],sta:w.sta.map(s=>({sta:s,x:d.sxy[s][0],y:d.sxy[s][1],fill:null,r:4,label:false})),
+        lines:[{pts:ws.slice(0,S.win+1).map(q=>q.best),col:'--w03',w:2.5}],marks:ws.slice(0,S.win+1).map((q,i)=>({x:q.best[0],y:q.best[1],col:'--w03',r:i===S.win?8:4,a:i===S.win?1:.55,label:i===S.win?`window ${i+1}`:''}))});
+      const k=amp.indexOf(am),mv=Math.hypot(ws.at(-1).best[0]-ws[0].best[0],ws.at(-1).best[1]-ws[0].best[1]);
+      RD.innerHTML=`The same fit runs again in every 15 s window, so a moving flow leaves a <b>track</b> (press ▶). The event location reported in section 19 is the window with the largest amplitude (window ${k+1}). Over these ${ws.length} windows the best node moves <span class="num">${fmt(mv)} km</span>. In later windows the signal is weak and R² drops, so the end of the track is less certain than its start.`;
+      LEG.innerHTML=lg([['--w03','best node per window (track)']])}}
+  ]};
+  function winCtl(ws,play){SUB.innerHTML=`<button class="b" id="xp-wp">◀ window</button><span class="xl-meta num">window ${S.win+1} / ${ws.length} · ${AM.d().pre+15*ws[S.win].w}…${AM.d().pre+15*(ws[S.win].w+1)} s</span><button class="b" id="xp-wn">window ▶</button>`+(play?'<button class="b play" id="xp-wplay">▶ Play track</button>':'');
+    $('xp-wp').onclick=()=>{S.win=Math.max(0,S.win-1);S.probe=null;draw()};$('xp-wn').onclick=()=>{S.win=Math.min(ws.length-1,S.win+1);S.probe=null;draw()};
+    if(play)$('xp-wplay').onclick=()=>{if(matchMedia('(prefers-reduced-motion: reduce)').matches){S.win=ws.length-1;draw();return}S.win=0;draw();const id=setInterval(()=>{if(S.m!=='amp'||S.win>=ws.length-1){clearInterval(id);return}S.win++;draw()},900)}}
+  const lg=a=>a.map(([c,l])=>`<span><span class="xl-sw" style="background:var(${c})"></span>${l}</span>`).join('')+'<span><span class="xl-sw" style="background:var(--warn)"></span>ESEC location</span>';
+
+  // ---------------- wiring ----------------
+  XPROC.ev.forEach(e=>{const xl=XLOC.ev.find(q=>q.id===e.id);if(xl&&!hillImg[xl.id])hillImg[xl.id]=Object.assign(new Image(),{src:xl.hill,onload:()=>draw()})});
+  const evs=$('xp-evs');XPROC.ev.forEach((e,i)=>{const b=document.createElement('button');b.className='b';b.textContent=e.label;b.setAttribute('aria-pressed',i===S.ev);b.onclick=()=>{S={...S,ev:i,att:null,pair:null,win:null,probe:null};[...evs.children].forEach((c,k)=>c.setAttribute('aria-pressed',k===i));draw()};evs.appendChild(b)});
+  document.querySelectorAll('#xproc [data-m]').forEach(b=>b.onclick=()=>{S={...S,m:b.dataset.m,step:0,probe:null};document.querySelectorAll('#xproc [data-m]').forEach(c=>c.setAttribute('aria-pressed',c===b));draw()});
+  function draw(){const st=STEPS[S.m];const ol=$('xp-steps');ol.innerHTML='';st.forEach((q,i)=>{const li=document.createElement('li');li.textContent=q.t;li.tabIndex=0;li.className=i===S.step?'on':'';li.onclick=li.onkeydown=e=>{if(e.type==='keydown'&&e.key!=='Enter'&&e.key!==' ')return;e.preventDefault&&e.type==='keydown'&&e.preventDefault();S.step=i;draw()};ol.appendChild(li)});
+    SUB.innerHTML=st[S.step].click?'<span class="muted tiny">Click the map to test a source position. </span><button class="b" id="xp-clr">Back to the best node</button>':'';
+    if(st[S.step].click)$('xp-clr').onclick=()=>{S.probe=null;draw()};
+    const keep=SUB.innerHTML;st[S.step].draw();if(SUB.innerHTML!==keep&&st[S.step].click){SUB.insertAdjacentHTML('beforeend','<button class="b" id="xp-clr2">Back to the best node</button>');$('xp-clr2').onclick=()=>{S.probe=null;draw()}}}
+  draw();addEventListener('resize',draw);
+});
+</script>

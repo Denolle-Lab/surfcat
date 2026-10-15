@@ -185,29 +185,33 @@ def grid_locate(x, y, z, t, gx, gy, gz, vels):
     return dict(misfit=best[0], i=best[1], x=gx[best[1]], y=gy[best[1]], z=gz[best[1]], v=best[2], t0=best[3])
 
 
-def robust(st, G, vels):
-    """Locate, dropping the worst pick while its |residual| > MAX_RES. st: DataFrame x,y,z,t."""
+def robust(st, G, vels, log=None):
+    """Locate, dropping the worst pick while its |residual| > MAX_RES. st: DataFrame x,y,z,t.
+    log: optional list; each location attempt is appended (picks, solution, dropped station)."""
     while True:
         b = grid_locate(st.x.values, st.y.values, st.z.values, st.t.values, *G, vels)
         res = st.t.values - np.sqrt((st.x - b['x']) ** 2 + (st.y - b['y']) ** 2 + (st.z - b['z']) ** 2).values / b['v'] - b['t0']
         j = int(np.argmax(np.abs(res)))
-        if abs(res[j]) <= MAX_RES or len(st) <= MIN_STA:
+        done = abs(res[j]) <= MAX_RES or len(st) <= MIN_STA
+        if log is not None:
+            log.append(dict(st=st.assign(res=res), b=b, drop=None if done else st.sta.iloc[j]))
+        if done:
             return b, st.assign(res=res)
         st = st.drop(st.index[j])
 
 
-def associate(cand, G, vels):
+def associate(cand, G, vels, log=None):
     """Start from the best-P pick per station; then, given the solution, take at every station
     the candidate closest to the predicted time (if within MAX_RES) and relocate, until stable."""
     st = cand[cand.best].drop_duplicates('sta')
-    b, st = robust(st, G, vels)
+    b, st = robust(st, G, vels, log)
     for _ in range(5):
         pred = b['t0'] + np.sqrt((cand.x - b['x']) ** 2 + (cand.y - b['y']) ** 2 + (cand.z - b['z']) ** 2) / b['v']
         c = cand.assign(dev=(cand.t - pred).abs())
         c = c[c.dev <= MAX_RES].sort_values('dev').drop_duplicates('sta')
         if len(c) < MIN_STA or set(zip(c.sta, c.t)) == set(zip(st.sta, st.t)):
             break
-        b, st = robust(c.drop(columns='dev'), G, vels)
+        b, st = robust(c.drop(columns='dev'), G, vels, log)
     return b, st
 
 
@@ -243,6 +247,8 @@ def locate(args):
                     '3d_best': (g[g.best], (gx, gy, gz), False),
                     '3d_assoc': (g, (gx, gy, gz), True)}
         for var, (cand, G, assoc) in variants.items():
+            if args.variants and var not in args.variants:
+                continue
             cz = cand if var != '2d_best' else cand.assign(z=0.0)
             b, st = associate(cz, G, vels) if assoc else robust(cz.drop_duplicates('sta'), G, vels)
             if len(st) < MIN_STA or np.abs(st.res).max() > MAX_RES:
@@ -271,8 +277,8 @@ def locate(args):
             rows.append(row)
         print(eid, meth, flush=True)
     loc = pd.DataFrame(rows)
-    loc.to_csv(os.path.join(OUT, 'locations.csv'), index=False)
-    pd.concat(used).to_csv(os.path.join(OUT, 'picks_used.csv'), index=False)
+    loc.to_csv(os.path.join(OUT, f'locations{args.suffix}.csv'), index=False)
+    pd.concat(used).to_csv(os.path.join(OUT, f'picks_used{args.suffix}.csv'), index=False)
     print(loc.groupby(['variant', 'method']).err_km.describe().round(2).to_string())
 
 
@@ -373,7 +379,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('cmd', choices=['pick', 'locate', 'figures'])
     ap.add_argument('--boot', type=int, default=200)
+    ap.add_argument('--max-res', type=float, default=MAX_RES,
+                    help='s; outlier cut and association window (sweep: data/esec_loc/maxres_sweep)')
+    ap.add_argument('--variants', nargs='*', default=None, help='locate only these variants')
+    ap.add_argument('--suffix', default='', help='output files locations<suffix>.csv, picks_used<suffix>.csv')
     a = ap.parse_args()
+    globals()['MAX_RES'] = a.max_res
     {'pick': pick, 'locate': locate, 'figures': figures}[a.cmd](a)
 
 
