@@ -12,6 +12,7 @@ H = os.path.dirname(os.path.abspath(__file__))
 D = os.path.expanduser('~/surfcat/data/esec_loc')
 v = pd.read_csv(f'{D}/event_verification.csv')
 v = v[v.n_families > 0]
+notes = pd.read_csv(os.path.expanduser('~/surfcat/data/reference/esec_notes.csv')).set_index('eventid')
 a = pd.read_csv(f'{D}/waveform_audit.csv')
 fig = next(f for f in os.listdir(f'{D}/figures') if f.endswith('esec176.png'))
 shutil.copy(f'{D}/figures/{fig}', os.path.expanduser('~/surfcat/docs/figures/xver_esec176.png'))
@@ -25,13 +26,39 @@ esc = html.escape
 n = v.group.value_counts()
 dis = v[v.group == 'disagree']
 nis = v[v.name.str.match(r'Nisqually \d')]
+nt = notes.reindex(v.eventid)
+
+
+def basis(eid):
+    r = notes.loc[eid] if eid in notes.index else None
+    if r is None or r.n_notes == 0:
+        return '<span class="muted">no note</span>'
+    tags = [t for t, k in (('seismic location', 'seismic_loc'), ('imagery / photos', 'imagery_photo'), ('note says rough', 'stated_rough')) if r[k]]
+    return f'<span title="{esc(str(r.notes))}">{", ".join(tags) or "report only"}</span>'
+
+
+by_g = {g: nt[(v.set_index('eventid').group == g).values] for g in ['agree', 'mixed', 'disagree']}
+seis = notes[notes.seismic_loc].index.tolist()
+# what the ESEC notes say for the disagreeing events (summarised from data/reference/esec_notes.csv)
+DIS_NOTES = [
+    (176, 'Carbon Glacier', 'ESEC is inconsistent with itself: its crown (46.7204, −121.7795) is 16 km south of its own point (46.8676) although the runout is 1.6 km. Area and length come from a Facebook time-lapse video, "high uncertainty".'),
+    (179, 'Sunset Amphitheater', 'Crown, toe and length "roughly estimated" from one photograph. v4 picks and AmpLoc both land at the same place 15 km south.'),
+    (175, 'Mount Rainier debris flow', 'Placed "near headwaters of Tahoma Creek with a 3 km uncertainty which spans over other tributaries and further downstream".'),
+    (178, 'Tahoma Creek 2019', 'Point = outburst initiation below the glacier; the flow bulked up several km below and deposited 6.5–7 km downstream.'),
+    (320, 'Tahoma Creek 2023', 'Point = source at the South Tahoma Glacier; the main pulse lasted under 10 minutes and stopped between the suspension bridge and the old trailhead, km downstream.'),
+    (168, 'Mount St Helens 2', 'No point given in the notes. Malone (PNSN): started "probably up high near the crater rim … perhaps as far as tree line"; deposits found in two places (Shoestring and Plains of Abraham).'),
+    (291, 'Nisqually ice fall 2022', 'Located from new ice deposits in PlanetScope imagery, i.e. where the ice landed.'),
+    (128, 'Ingraham Glacier', 'Geometry from climbing-ranger blog photos and Google Earth; no statement of which point the coordinates mark.'),
+    (333, 'Shoestring Notch', 'The ESEC location itself came from an amplitude-based seismic location (Thelen), confirmed with photos.'),
+]
+dis_list = ''.join(f'<li><b>{eid} {esc(nm)}:</b> <span class="muted">{esc(t)}</span></li>' for eid, nm, t in DIS_NOTES)
 rows = []
 for g in ['agree', 'mixed', 'disagree']:
     for r in v[v.group == g].sort_values('fam_max_km').itertuples():
         rows.append(f'<tr><td><span class="pill {G[g][0]}">{g}</span></td><td class="num">{r.eventid}</td><td>{esc(r.name)}</td>'
                     f'<td>{esc(r.type)}</td><td class="r num">{r.otherdataquality1to5}</td><td class="r num">{r.locuncertKm:g}</td>'
                     f'<td>{REFP.get(r.ref_point, r.ref_point)}</td><td class="r num">{f1(r.err_a4)}</td><td class="r num">{f1(r.err_enveloc)}</td>'
-                    f'<td class="r num">{f1(r.err_amploc)}</td><td class="r num">{f1(r.err_analyst)}</td></tr>')
+                    f'<td class="r num">{f1(r.err_amploc)}</td><td class="r num">{f1(r.err_analyst)}</td><td>{basis(r.eventid)}</td></tr>')
 
 # ---- item 2 ----
 ORDER = [('not_operating', 'station not running at the time'), ('not_returned', 'running, but archive returned nothing'),
@@ -70,24 +97,27 @@ sec = f'''<!-- ===================== 15 OCT: REFERENCE CHECK + MISSING WAVEFORMS
 @media (max-width:600px){{.xv-row{{grid-template-columns:1fr 3em}}.xv-bar{{grid-column:1/-1;grid-row:2}}}}
 </style>
 <section id="xver">
-  <div class="head"><div class="eyebrow">22 · Latest · 15 Oct</div><h2>The large disagreements sit on events whose ESEC point is itself vague, and 41% of usable stations were missing from our plots</h2>
+  <div class="head"><div class="eyebrow">22 · 15 Oct</div><h2>Big disagreements come from moving flows, an ESEC entry error and noise picks, not from one cause; and 41% of usable stations were missing from our plots</h2>
   <p class="muted">Marine (15 Oct) items 1 and 2. <b>Item 1:</b> check what the catalog says about each reference location before treating it as truth. <b>Item 2:</b> find where stations are lost between "within 40 km" and "used in the location", and show waveforms even where there is no pick. Groups compare the three method families (v4 picks, env-loc, AmpLoc) with ESEC: <i>agree</i> = every family within 3 km (at least two families), <i>disagree</i> = at least one family 10 km or more off.</p></div>
   <div class="keys">
     <div class="key"><div class="v num">{n.get("agree", 0)} / {n.get("mixed", 0)} / {n.get("disagree", 0)}</div><div class="l">Events that agree / are in between / disagree, of {len(v)} with at least one location.</div></div>
-    <div class="key"><div class="v num">{int((dis.ref_point != "top (source)").sum())}<small>of {len(dis)}</small></div><div class="l">Disagreeing events whose ESEC entry gives no source or deposit point, or a point that is neither. {int((dis.otherdataquality1to5 <= 3).sum())} of {len(dis)} have data quality 3/5 or lower.</div></div>
+    <div class="key"><div class="v num">{len(seis)}</div><div class="l">Events whose ESEC location was itself set by an amplitude-based seismic location (ESEC notes). Comparing AmpLoc with ESEC there is partly circular.</div></div>
     <div class="key"><div class="v num">{hidden}<small>of {len(u)}</small></div><div class="l">Stations with good data on located events that the old figures did not show, because no method picked them. Fixed.</div></div>
     <div class="key"><div class="v num">{cnt.get("not_returned", 0)}</div><div class="l">Station-event pairs where the station was running but the archive returned no data, of {tot} within 40 km.</div></div>
   </div>
 
   <h3 style="margin:22px 0 8px">Item 1 · Is the reference point reliable?</h3>
   <ul class="find">
-    <li><span class="pill wip">finding</span><div><b>Disagreement follows vague references.</b> <span class="muted">Among the {len(dis)} disagreeing events, {int((dis.ref_point != "top (source)").sum())} have no top/toe in ESEC or a point that matches neither, and most are snow avalanches or Tahoma Creek debris flows, which move several km. For those the "location" can be anywhere along the path, so a 10 km difference does not have to be a method error. In the agree group {int((v[v.group == "agree"].ref_point == "top (source)").sum())} of {n.get("agree", 0)} references are explicitly the source (top).</span></div></li>
+    <li><span class="pill wip">method</span><div><b>Two checks.</b> <span class="muted">First the catalog fields: which point the ESEC coordinates match (crown/top = source, tip/toe = deposit, 0.1 km tolerance), quality and stated uncertainty. In the disagree group {int((dis.ref_point != "top (source)").sum())} of {len(dis)} give no top/toe or match neither, and {int((dis.otherdataquality1to5 <= 3).sum())} have quality 3/5 or lower. Then the per-event notes on the EarthScope ESEC portal (<code>&lt;id&gt;_DB.json</code>), which say how each location was found; saved in <code>data/reference/esec_notes.csv</code>. Missing top/toe alone does not make a point wrong; the notes say more.</span></div></li>
+    <li><span class="pill wip">finding</span><div><b>How the location was found does not separate the groups.</b> <span class="muted">Imagery or photos are the basis in {int(by_g["agree"].imagery_photo.sum())} of {len(by_g["agree"])} agree, {int(by_g["mixed"].imagery_photo.sum())} of {len(by_g["mixed"])} in-between and {int(by_g["disagree"].imagery_photo.sum())} of {len(by_g["disagree"])} disagree events; notes call the estimate rough or uncertain in {int(by_g["agree"].stated_rough.sum())}, {int(by_g["mixed"].stated_rough.sum())} and {int(by_g["disagree"].stated_rough.sum())}. Keyword flags from the note text, so treat as approximate.</span></div></li>
+    <li><span class="pill wip">finding</span><div><b>What the notes say for the disagreeing events.</b><ul class="muted" style="margin:6px 0 0;padding-left:18px">{dis_list}</ul><span class="muted">So the large errors have different causes: for the Tahoma Creek floods and the debris flow the ESEC point is the start of a flow that ran km downstream, so part of the difference can be real; 176 is an ESEC entry error plus early noise picks at LON and LO2 (below); 179 and 168 have rough or multiple sources.</span></div></li>
+    <li><span class="pill no">caveat</span><div><b>{len(seis)} references are seismic, not independent.</b> <span class="muted">ESEC {", ".join(map(str, seis))}: the catalog location came from an amplitude-based seismic location, the same family as AmpLoc. One of them (333) is in the disagree group, two (327, 334) in agree.</span></div></li>
     <li><span class="pill wip">finding</span><div><b>The stated uncertainty does not explain the errors.</b> <span class="muted">ESEC gives 0.1–3 km (median {dis.locuncertKm.median():g} km in the disagree group), far below 10–33 km. It describes the mapped point, not where the seismic energy came from.</span></div></li>
     <li><span class="pill no">caveat</span><div><b>The agree group is flattered.</b> <span class="muted">{len(nis[nis.group == "agree"])} of its {n.get("agree", 0)} events are the 2011 Nisqually sequence: same reference coordinates, same stations, and in the training data. Counted as one source, the agree group is about {n.get("agree", 0) - len(nis[nis.group == "agree"]) + 1} independent cases.</span></div></li>
-    <li><span class="pill wip">next</span><div><b>Still to do for item 1:</b> <span class="muted">ESEC 176 (Carbon Glacier) topLat 46.72 looks like a typo; check against the source. Map each reference on glacier/drainage outlines (item 5) to see whether vague points are at least in the right drainage.</span></div></li>
+    <li><span class="pill wip">next</span><div><b>Still to do for item 1:</b> <span class="muted">Report the ESEC 176 crown/point mismatch to the catalog maintainers; map every reference, crown and toe on glacier/drainage outlines (item 5).</span></div></li>
   </ul>
   <details class="card tw" style="margin-top:14px"><summary><b>All {len(v)} events</b> <span class="muted">(error in km from ESEC per method; – = not located)</span></summary>
-  <table style="margin-top:10px"><thead><tr><th>Group</th><th>ESEC</th><th>Name</th><th>Type</th><th class="r">Quality</th><th class="r">Stated unc km</th><th>ESEC point is</th><th class="r">v4</th><th class="r">env-loc</th><th class="r">AmpLoc</th><th class="r">analyst</th></tr></thead>
+  <table style="margin-top:10px"><thead><tr><th>Group</th><th>ESEC</th><th>Name</th><th>Type</th><th class="r">Quality</th><th class="r">Stated unc km</th><th>ESEC point is</th><th class="r">v4</th><th class="r">env-loc</th><th class="r">AmpLoc</th><th class="r">analyst</th><th>ESEC location from (hover for note)</th></tr></thead>
   <tbody>{"".join(rows)}</tbody></table></details>
 
   <h3 style="margin:26px 0 8px">Item 2 · Where do stations go?</h3>
