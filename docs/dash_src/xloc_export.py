@@ -130,7 +130,8 @@ for eid in sorted(set(err.eventid), key=lambda i: ev.loc[i].start):
         locs['amploc'] = dict(x=round(float(x), 2), y=round(float(y), 2), err=round(float(np.hypot(x, y)), 2), n=int(b.n_sta))
         for r in amp6[amp6.eventid == eid].sort_values('win').itertuples():
             x, y = km(lat0, lon0, r.latitude, r.longitude)
-            traj.append(dict(w=int(r.win), x=round(float(x), 2), y=round(float(y), 2), a=float(r.amplitude), n=int(r.n_sta), r2=round(float(r.residual), 2)))
+            t0w = (pd.Timestamp(r.start_time) - pd.Timestamp(e.start)).total_seconds()   # window = [t0w, t0w + 15 s)
+            traj.append(dict(w=int(r.win), t0=round(float(t0w), 1), x=round(float(x), 2), y=round(float(y), 2), a=float(r.amplitude), n=int(r.n_sta), r2=round(float(r.residual), 2)))
     ends = {}
     for end in ('top', 'toe'):
         if pd.notna(e[f'{end}Lat']):

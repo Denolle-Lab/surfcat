@@ -1029,12 +1029,12 @@ addEventListener('DOMContentLoaded',()=>{
       g.fillStyle=css('--fg');g.fillText(tr.sta,W-m.r+6,y0+3);
       if(a4&&s){const d=Math.hypot(s.x-a4.x,s.y-a4.y),tp=a4.t0+d/a4.v;g.fillStyle=css('--muted');g.beginPath();g.arc(xs(tp),y0+row*.42,2.5,0,7);g.fill()}
       ['analyst','a3','a4'].forEach(mm=>{(s&&s.p[mm]||[]).forEach(t=>{if(t<R.t0||t>R.t0+T)return;const u=s.u[mm]===t;g.strokeStyle=col(mm);g.lineWidth=u?2.2:1;g.setLineDash(u?[]:[2,3]);g.beginPath();g.moveTo(xs(t),y0-row*.45);g.lineTo(xs(t),y0+row*.45);g.stroke();g.setLineDash([])})})});
-    let tc=null;if(state.mode==='wave')tc=state.t;else if(state.mode==='amp'&&state.w!=null)tc=-5+15*state.w;
+    let tc=null;if(state.mode==='wave')tc=state.t;else if(state.mode==='amp'&&state.w!=null)tc=e.traj[state.w]?e.traj[state.w].t0:null;
     if(tc!=null){g.fillStyle=css('--accent');g.globalAlpha=.15;const x0=xs(tc),x1=state.mode==='amp'?xs(tc+15):x0+2;g.fillRect(x0,m.t,Math.max(2,x1-x0),H-m.t-m.b);g.globalAlpha=1}}
   function readout(){const e=XLOC.ev[sel.value],l=e.loc;const f=m=>l[m]?`${L[m]} ${l[m].err.toFixed(1)} km`:null;
     let s=`<b>${e.name}</b> · ${e.date} UTC · ${e.type} · ESEC ±${e.unc} km, quality ${e.q}<br>`+['a4','a3','analyst','enveloc','amploc'].map(f).filter(Boolean).join(' · ');
     if(state.mode==='wave'&&l.a4)s+=`<br>t = ${state.t.toFixed(1)} s · v4 origin ${l.a4.t0.toFixed(1)} s, ${l.a4.v.toFixed(1)} km/s, ${l.a4.n} stations`;
-    if(state.mode==='amp'&&e.traj[state.w]){const p=e.traj[state.w];s+=`<br>AmpLoc window ${state.w+1}/${e.traj.length}: ${(-5+15*p.w)}…${(10+15*p.w)} s, ${p.n} stations, R² ${p.r2}`}
+    if(state.mode==='amp'&&e.traj[state.w]){const p=e.traj[state.w];s+=`<br>AmpLoc window ${state.w+1}/${e.traj.length}: ${p.t0}…${p.t0+15} s, ${p.n} stations, R² ${p.r2}`}
     read.innerHTML=s}
   function drawAll(){drawMap();drawRec();readout()}
   function stop(){if(raf)cancelAnimationFrame(raf);raf=null}
@@ -1311,7 +1311,7 @@ addEventListener('DOMContentLoaded',()=>{
   ],
   amp:[
    {t:'Measure amplitude in 15 s windows',draw(){const d=AM.d(),ws=d.wins;if(S.win==null||S.win>=ws.length)S.win=ws.findIndex(w=>w.amp.reduce((a,b)=>a+b)===Math.max(...ws.map(q=>q.amp.reduce((a,b)=>a+b))));const w=ws[S.win];winCtl(ws);
-      const T=[-20,d.pre+15*(ws.at(-1).w+1)+5],boxes=ws.map((q,i)=>({t0:d.pre+15*q.w,t1:d.pre+15*(q.w+1),col:i===S.win?'--w03':'--line',a:i===S.win?.22:(i%2?.25:.12)}));
+      const T=[-20,ws.at(-1).t0+d.win_s+5],boxes=ws.map((q,i)=>({t0:q.t0,t1:q.t0+d.win_s,col:i===S.win?'--w03':'--line',a:i===S.win?.22:(i%2?.25:.12)}));
       const amax=Math.max(...w.amp),ord=AM.tr().slice().sort((a,b)=>(w.amp[w.sta.indexOf(b.sta)]??0)-(w.amp[w.sta.indexOf(a.sta)]??0));
       const [g,W,H]=fit(A);record(g,W,H,ord.map(t=>{const k=w.sta.indexOf(t.sta);return {sta:t.sta,wf:t.wf,note:k>=0?fmt(w.amp[k],2)+' µm/s':''}}),T,{boxes,r:84});
       drawMap({sta:w.sta.map((s,i)=>({sta:s,x:d.sxy[s][0],y:d.sxy[s][1],fill:'--w03',r:4+10*Math.sqrt(w.amp[i]/amax),label:w.amp[i]/amax>.15}))});
@@ -1328,14 +1328,14 @@ addEventListener('DOMContentLoaded',()=>{
       const bar=(y0,vals,mx,lab,fx)=>{g.fillStyle=css('--muted');font(g,10);g.fillText(lab,m.l,y0-6);vals.forEach((v,i)=>{const bh=h*.85*v/mx,bw=(W-m.l-m.r)/ws.length*.6;g.fillStyle=i===S.win?css('--w03'):rgba('--w03',.4);g.beginPath();g.roundRect?g.roundRect(xs(i)-bw/2,y0+h-bh,bw,bh,[4,4,0,0]):g.rect(xs(i)-bw/2,y0+h-bh,bw,bh);g.fill();g.fillStyle=css('--fg');font(g,9);const s=fx(v);g.fillText(s,xs(i)-g.measureText(s).width/2,y0+h-bh-3)});
         g.strokeStyle=css('--line');g.beginPath();g.moveTo(m.l,y0+h);g.lineTo(W-m.r,y0+h);g.stroke()};
       bar(m.t+12,amp,am,'summed corrected amplitude (µm/s)',v=>fmt(v,1));bar(m.t+h+46,ws.map(q=>1-q.mis),1,'R² of the best node',v=>fmt(v,2));
-      g.fillStyle=css('--muted');font(g,10);ws.forEach((q,i)=>{const s=`${d.pre+15*q.w}…${d.pre+15*(q.w+1)} s`;g.fillText(s,xs(i)-g.measureText(s).width/2,H-m.b+14)});
+      g.fillStyle=css('--muted');font(g,10);ws.forEach((q,i)=>{const s=`${q.t0}…${q.t0+d.win_s} s`;g.fillText(s,xs(i)-g.measureText(s).width/2,H-m.b+14)});
       drawMap({heat:AM.heat(w),col:'--w03',smooth:true,ramp:['high R²','low'],sta:w.sta.map(s=>({sta:s,x:d.sxy[s][0],y:d.sxy[s][1],fill:null,r:4,label:false})),
         lines:[{pts:ws.slice(0,S.win+1).map(q=>q.best),col:'--w03',w:2.5}],marks:ws.slice(0,S.win+1).map((q,i)=>({x:q.best[0],y:q.best[1],col:'--w03',r:i===S.win?8:4,a:i===S.win?1:.55,label:i===S.win?`window ${i+1}`:''}))});
       const k=amp.indexOf(am),mv=Math.hypot(ws.at(-1).best[0]-ws[0].best[0],ws.at(-1).best[1]-ws[0].best[1]);
       RD.innerHTML=`The same fit runs again in every 15 s window, so a moving flow leaves a <b>track</b> (press ▶). The event location reported in section 19 is the window with the largest amplitude (window ${k+1}). Over these ${ws.length} windows the best node moves <span class="num">${fmt(mv)} km</span>. In later windows the signal is weak and R² drops, so the end of the track is less certain than its start.`;
       LEG.innerHTML=lg([['--w03','best node per window (track)']])}}
   ]};
-  function winCtl(ws,play){SUB.innerHTML=`<button class="b" id="xp-wp">◀ window</button><span class="xl-meta num">window ${S.win+1} / ${ws.length} · ${AM.d().pre+15*ws[S.win].w}…${AM.d().pre+15*(ws[S.win].w+1)} s</span><button class="b" id="xp-wn">window ▶</button>`+(play?'<button class="b play" id="xp-wplay">▶ Play track</button>':'');
+  function winCtl(ws,play){SUB.innerHTML=`<button class="b" id="xp-wp">◀ window</button><span class="xl-meta num">window ${S.win+1} / ${ws.length} · ${ws[S.win].t0}…${ws[S.win].t0+AM.d().win_s} s</span><button class="b" id="xp-wn">window ▶</button>`+(play?'<button class="b play" id="xp-wplay">▶ Play track</button>':'');
     $('xp-wp').onclick=()=>{S.win=Math.max(0,S.win-1);S.probe=null;draw()};$('xp-wn').onclick=()=>{S.win=Math.min(ws.length-1,S.win+1);S.probe=null;draw()};
     if(play)$('xp-wplay').onclick=()=>{if(matchMedia('(prefers-reduced-motion: reduce)').matches){S.win=ws.length-1;draw();return}S.win=0;draw();const id=setInterval(()=>{if(S.m!=='amp'||S.win>=ws.length-1){clearInterval(id);return}S.win++;draw()},900)}}
   const lg=a=>a.map(([c,l])=>`<span><span class="xl-sw" style="background:var(${c})"></span>${l}</span>`).join('')+'<span><span class="xl-sw" style="background:var(--warn)"></span>ESEC location</span>';

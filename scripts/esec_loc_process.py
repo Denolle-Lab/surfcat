@@ -314,7 +314,8 @@ def amp(args):
             xx, yy = np.log(rad), lnA + B * rad
             sl, c0 = np.polyfit(xx, yy, 1)
             rx, ry = km_xy(r.latitude, r.longitude, lat0, lon0)
-            wins.append(dict(w=int(r.win), start=str(r.start_time), amp=[round(float(v), 3) for v in a.amplitude.values * 1e6],
+            t0w = (pd.Timestamp(r.start_time) - pd.Timestamp(e.start)).total_seconds()   # window = [t0w, t0w + 15 s)
+            wins.append(dict(w=int(r.win), t0=round(float(t0w), 1), start=str(r.start_time), amp=[round(float(v), 3) for v in a.amplitude.values * 1e6],
                              snr=[round(float(v), 1) for v in a.snr.values], sta=list(a.sta),
                              m=b64(q8(best, 0, 1)), best=[round(float(bx), 2), round(float(by), 2), float(bz)],
                              mis=round(float(best[kb]), 3), stored=[round(float(rx), 2), round(float(ry), 2)], stored_mis=float(r.residual),

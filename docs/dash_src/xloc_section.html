@@ -105,12 +105,12 @@ addEventListener('DOMContentLoaded',()=>{
       g.fillStyle=css('--fg');g.fillText(tr.sta,W-m.r+6,y0+3);
       if(a4&&s){const d=Math.hypot(s.x-a4.x,s.y-a4.y),tp=a4.t0+d/a4.v;g.fillStyle=css('--muted');g.beginPath();g.arc(xs(tp),y0+row*.42,2.5,0,7);g.fill()}
       ['analyst','a3','a4'].forEach(mm=>{(s&&s.p[mm]||[]).forEach(t=>{if(t<R.t0||t>R.t0+T)return;const u=s.u[mm]===t;g.strokeStyle=col(mm);g.lineWidth=u?2.2:1;g.setLineDash(u?[]:[2,3]);g.beginPath();g.moveTo(xs(t),y0-row*.45);g.lineTo(xs(t),y0+row*.45);g.stroke();g.setLineDash([])})})});
-    let tc=null;if(state.mode==='wave')tc=state.t;else if(state.mode==='amp'&&state.w!=null)tc=-5+15*state.w;
+    let tc=null;if(state.mode==='wave')tc=state.t;else if(state.mode==='amp'&&state.w!=null)tc=e.traj[state.w]?e.traj[state.w].t0:null;
     if(tc!=null){g.fillStyle=css('--accent');g.globalAlpha=.15;const x0=xs(tc),x1=state.mode==='amp'?xs(tc+15):x0+2;g.fillRect(x0,m.t,Math.max(2,x1-x0),H-m.t-m.b);g.globalAlpha=1}}
   function readout(){const e=XLOC.ev[sel.value],l=e.loc;const f=m=>l[m]?`${L[m]} ${l[m].err.toFixed(1)} km`:null;
     let s=`<b>${e.name}</b> · ${e.date} UTC · ${e.type} · ESEC ±${e.unc} km, quality ${e.q}<br>`+['a4','a3','analyst','enveloc','amploc'].map(f).filter(Boolean).join(' · ');
     if(state.mode==='wave'&&l.a4)s+=`<br>t = ${state.t.toFixed(1)} s · v4 origin ${l.a4.t0.toFixed(1)} s, ${l.a4.v.toFixed(1)} km/s, ${l.a4.n} stations`;
-    if(state.mode==='amp'&&e.traj[state.w]){const p=e.traj[state.w];s+=`<br>AmpLoc window ${state.w+1}/${e.traj.length}: ${(-5+15*p.w)}…${(10+15*p.w)} s, ${p.n} stations, R² ${p.r2}`}
+    if(state.mode==='amp'&&e.traj[state.w]){const p=e.traj[state.w];s+=`<br>AmpLoc window ${state.w+1}/${e.traj.length}: ${p.t0}…${p.t0+15} s, ${p.n} stations, R² ${p.r2}`}
     read.innerHTML=s}
   function drawAll(){drawMap();drawRec();readout()}
   function stop(){if(raf)cancelAnimationFrame(raf);raf=null}

@@ -84,7 +84,7 @@ sec = f'''<!-- ===================== 15 OCT: ITEM 3, ONE TIME REFERENCE ========
   <div class="card tw"><h3 style="margin-bottom:8px">What time each method uses</h3><table><thead><tr><th>Method</th><th>Time information</th><th>Window</th></tr></thead><tbody>
     <tr><td>v4 / analyst picks</td><td>absolute first-arrival time at each station</td><td>picks searched −60…+150 s</td></tr>
     <tr><td>env-loc (XCOR)</td><td>only <i>relative</i> lags between station pairs, from cross-correlating whole envelopes; no origin time</td><td>−10…+190 s (−20…+200 s, 10 s trimmed each end)</td></tr>
-    <tr><td>AmpLoc</td><td>no times; amplitude decay with distance, in 15 s windows. The event location is the window with the largest amplitude</td><td>8 windows from −5 s to +115 s</td></tr>
+    <tr><td>AmpLoc</td><td>no times; amplitude decay with distance, in 15 s windows. The event location is the window with the largest amplitude</td><td>8 windows of 15 s from −6 s to +114 s</td></tr>
   </tbody></table></div>
   <div class="keys">
     <div class="key"><div class="v num">{lag["analyst"]["med"]:.1f}<small>s</small></div><div class="l">Median gap between an env-loc pair lag and the same pair's analyst-pick difference (correlation {lag["analyst"]["cor"]:.2f}, {lag["analyst"]["n"]} pairs). Against envelope-peak differences: {lag["env_peak"]["med"]:.1f} s.</div></div>

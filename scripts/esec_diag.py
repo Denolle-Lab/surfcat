@@ -285,7 +285,7 @@ def figures(args):
         a = amp6[amp6.eventid == eid].sort_values('win')
         if len(a):
             for r in a.itertuples():
-                t0 = -5 + 15 * (r.win + 1)
+                t0 = (pd.Timestamp(r.start_time) - pd.Timestamp(e.start)).total_seconds()   # window [t0, t0 + 15 s)
                 best = r.amplitude == a.amplitude.max()
                 ae.axvspan(t0, t0 + 15, ymin=0.985, ymax=1, color='tab:blue', alpha=0.9 if best else 0.25, lw=0)
             ae.text(T_WIN[0] + 1, len(order) - 0.1, 'AmpLoc 15 s windows (dark = strongest, used)', fontsize=7, color='tab:blue', va='bottom')
