@@ -314,12 +314,22 @@ def figures(args):
         am.contour(LO, LA, Z, levels=np.arange(0, 4500, 500), colors='sienna', linewidths=0.4, alpha=0.6)
         es = sta.set_index(['net', 'sta'])
         picked = pk[(pk.eventid == eid)].drop_duplicates(['net', 'sta'])
+        p = os.path.join(OUT, 'waveforms', str(eid), 'event.mseed')
+        st = read(p)
+        # every station with data, picked or not (grey = data but no pick by any method)
+        allsta = sorted({(tr.stats.network, tr.stats.station) for tr in st if tr.stats.channel.endswith('Z')} & set(es.index))
+        npk = set(zip(picked.net, picked.sta))
+        for n, s_ in allsta:
+            if (n, s_) not in npk:
+                s = es.loc[(n, s_)]
+                am.plot(s.lon, s.lat, '^', ms=6, mfc='0.7', mec='0.4', clip_on=True)
+                am.text(s.lon, s.lat, ' ' + s_, fontsize=6, color='0.4', clip_on=True)
         for r in picked.itertuples():
             if (r.net, r.sta) in es.index:
                 s = es.loc[(r.net, r.sta)]
                 u = ((used.eventid == eid) & (used.sta == r.sta)).any()
                 am.plot(s.lon, s.lat, '^', ms=7, mfc='tab:green' if u else 'w', mec='k')
-                am.text(s.lon, s.lat, ' ' + r.sta, fontsize=6)
+                am.text(s.lon, s.lat, ' ' + r.sta, fontsize=6, clip_on=True)
         am.plot(lon0, lat0, '*', ms=16, color='gold', mec='k', label='ESEC')
         th = np.linspace(0, 2 * np.pi, 100)
         u_ = max(e.locuncertKm, 0.05)
@@ -332,13 +342,11 @@ def figures(args):
                     label=f'{r.method}: {r.err_km:.1f} km ({r.n_sta} sta, v {r.v_kms:.1f})')
         am.set_xlim(ext[:2]); am.set_ylim(ext[2:])
         am.legend(fontsize=7, loc='lower left')
-        am.set_title('green = pick used, white = picked but dropped', fontsize=8)
+        am.set_title('green = pick used, white = picked but dropped, grey = data but no pick', fontsize=8)
         am.tick_params(labelsize=7)
         # record section, sorted by distance to the ESEC location
-        p = os.path.join(OUT, 'waveforms', str(eid), 'event.mseed')
-        st = read(p)
         tref = UTCDateTime(e.start.to_pydatetime())
-        ids = picked[['net', 'sta']].values.tolist()
+        ids = [list(k) for k in allsta]
         dist = {s: np.hypot(*km_xy(es.loc[(n, s)].lat, es.loc[(n, s)].lon, lat0, lon0)) for n, s in ids if (n, s) in es.index}
         order = sorted(dist, key=dist.get)
         ref = L.set_index('method').reindex(['a4', 'a3', 'analyst']).dropna(subset=['err_km']).iloc[0]
@@ -351,6 +359,7 @@ def figures(args):
             tr.detrend('demean')
             tr.trim(tref + tw[0], tref + tw[1])
             if tr.stats.npts < 10:
+                ar.text(tw[1] + 0.5, k, f'{s} {dist[s]:.1f} km (no data in window)', fontsize=7, va='center', color='tab:orange')
                 continue
             y = sosfiltfilt(butter(4, [1, min(20, 0.45 * tr.stats.sampling_rate)], 'bandpass', fs=tr.stats.sampling_rate, output='sos'), tr.data.astype(float))
             tt = tr.times() + (tr.stats.starttime - tref)
@@ -362,11 +371,12 @@ def figures(args):
                     if tw[0] <= r.t_rel <= tw[1]:
                         ar.plot([r.t_rel] * 2, [k - .45, k + .45], color=c, lw=2 if r.t_rel in uu.t.values else 0.8,
                                 ls='-' if r.t_rel in uu.t.values else ':')
-            ar.text(tw[1] + 0.5, k, f'{s} {dist[s]:.1f} km', fontsize=7, va='center')
+            ar.text(tw[1] + 0.5, k, f'{s} {dist[s]:.1f} km', fontsize=7, va='center',
+                    color='k' if any(sp == s for _, sp in npk) else '0.5')
         ar.set_xlim(*tw)
         ar.set_yticks([])
         ar.set_xlabel('s from ESEC start (Z 1-20 Hz); thick = pick used, dotted = candidate not used', fontsize=8)
-        ar.set_title('blue a3 · red a4 · black analyst; stations ordered by distance to ESEC', fontsize=8)
+        ar.set_title('blue a3 · red a4 · black analyst; all stations with Z data, ordered by distance to ESEC (grey label = no pick)', fontsize=8)
         fig.suptitle(f"ESEC {eid}: {e['name']}  {e.start}  {e['type']}  (ESEC unc {e.locuncertKm} km, quality {e.otherdataquality1to5})",
                      fontsize=10)
         fig.tight_layout()

@@ -186,11 +186,11 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
 <div class="wrap">
 
 <header class="head">
-  <div class="eyebrow">surfcat · su first-arrival picker · updated 14 Oct 2026</div>
+  <div class="eyebrow">surfcat · su first-arrival picker · updated 15 Oct 2026</div>
   <h1>SU Picker: from data to the v4 test result</h1>
   <p class="lede">A picker for surface events (rockfalls, avalanches, debris flows, lahars) at Cascades volcanoes, trained only on our own data (no outside pre-trained weights). It reads a 3-component waveform, turns it into a spectrogram inside the model, and marks where an su event starts. It also learns to say "this is an earthquake, not su". This page covers the whole path: the data, the model, the four model versions, the earthquake problem, the final test and every missed event.</p>
   <nav class="toc" aria-label="Sections">
-    <a href="#how">how it works</a><a href="#data">data</a><a href="#arch">architecture</a><a href="#versions">v1 → v4</a><a href="#training">training runs</a><a href="#eq">earthquakes</a><a href="#baselines">PhaseNet</a><a href="#eqlike">eq-like su</a><a href="#seam">seam fix</a><a href="#test">test</a><a href="#misses">misses</a><a href="#eqcap">eq noise cap</a><a href="#trdiag">training diagnosis</a><a href="#aug3">training data</a><a href="#oct7">7 Oct items</a><a href="#eqcheck">eq-like check + clean retrain</a><a href="#augtest">augmented test</a><a href="#xvolc">Rainier vs all volcanoes</a><a href="#xloc">location</a><a href="#xproc">how locating works</a><a href="#xres">residual cutoff</a><a href="#next">next</a>
+    <a href="#how">how it works</a><a href="#data">data</a><a href="#arch">architecture</a><a href="#versions">v1 → v4</a><a href="#training">training runs</a><a href="#eq">earthquakes</a><a href="#baselines">PhaseNet</a><a href="#eqlike">eq-like su</a><a href="#seam">seam fix</a><a href="#test">test</a><a href="#misses">misses</a><a href="#eqcap">eq noise cap</a><a href="#trdiag">training diagnosis</a><a href="#aug3">training data</a><a href="#oct7">7 Oct items</a><a href="#eqcheck">eq-like check + clean retrain</a><a href="#augtest">augmented test</a><a href="#xvolc">Rainier vs all volcanoes</a><a href="#xloc">location</a><a href="#xproc">how locating works</a><a href="#xres">residual cutoff</a><a href="#xver">reference + missing stations</a><a href="#next">next</a>
   </nav>
 </header>
 
@@ -217,6 +217,7 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
     <div class="step"><span class="pill ok">done</span><b>Deploy + locate</b><span>Balanced v3/v4 picks locate 40 ESEC events: median 2.0 km (analyst 1.8, env-loc 2.3, AmpLoc 1.9) (section 19)</span></div>
     <div class="step"><span class="pill ok">done</span><b>How locating works</b><span>Picks, env-loc and AmpLoc opened up step by step on two Rainier events; env-loc grid 3–4 km, pick speed often on its bound (section 20)</span></div>
     <div class="step"><span class="pill ok">done</span><b>Residual cutoff sweep</b><span>3 / 2 / 1 / 0.5 / 0.25 s: same events keep the same accuracy; tighter cuts only locate fewer events; keep 3 s or 2 s (section 21)</span></div>
+    <div class="step"><span class="pill wip">1–2 of 5</span><b>Reference + missing stations</b><span>Marine 15 Oct: big disagreements sit on vague ESEC points; figures hid 333 of 804 stations without a pick, now fixed (section 22)</span></div>
   </div>
 </section>
 
@@ -1352,7 +1353,7 @@ addEventListener('DOMContentLoaded',()=>{
 
 <!-- ===================== 14 OCT: RESIDUAL CUTOFF SWEEP ===================== -->
 <section id="xres">
-  <div class="head"><div class="eyebrow">21 · Latest · 14 Oct</div><h2>A stricter residual cutoff does not make pick locations more accurate. It only locates fewer events</h2>
+  <div class="head"><div class="eyebrow">21 · 14 Oct</div><h2>A stricter residual cutoff does not make pick locations more accurate. It only locates fewer events</h2>
   <p class="muted">The pick locator drops the worst pick while it is more than <b>3 s</b> off the fit, and the same 3 s is the window for re-associating candidate picks (section 20, step 4). Here the same picks are relocated with the cutoff at 3, 2, 1, 0.5 and 0.25 s. Everything else stays the same: 20 km station cut, 1.5–3.5 km/s, DEM surface. An event is located only if at least 4 picks fit within the cutoff. The 3 s rerun reproduces section 19 exactly.</p></div>
   <div class="btns" role="group" aria-label="Picks" id="xr-m">
     <button class="b" data-m="a4" aria-pressed="true">v4 picks</button><button class="b" data-m="a3" aria-pressed="false">v3 picks</button><button class="b" data-m="analyst" aria-pressed="false">analyst picks</button>
@@ -1401,8 +1402,10 @@ addEventListener('DOMContentLoaded',()=>{
 });
 </script>
 
+__XVER__
+
 <section id="next">
-  <div class="head"><div class="eyebrow">22 · Next</div><h2>Proposed next steps</h2></div>
+  <div class="head"><div class="eyebrow">23 · Next</div><h2>Proposed next steps</h2></div>
   <ol class="next">
     <li><div><b>Marine reviews two lists:</b> <span class="muted">the 168 eq-like su picks, and the 62 timing misses left after the seam fix. If the timing misses are label error, tolerance or labels change, not the model.</span></div></li>
     <li><div><b>Second seed for v4 and v4 + cap.</b> <span class="muted">Decide whether the noise cap becomes the default augmentation; a 1–2 point gap is within single-seed noise.</span></div></li>
