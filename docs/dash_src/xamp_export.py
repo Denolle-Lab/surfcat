@@ -103,7 +103,7 @@ end176 = float(ev.set_index('eventid').loc[176, 'dur'])
 
 sec = f'''<!-- ===================== 16 OCT: ITEM 4, SNR-WEIGHTED AMPLOC ===================== -->
 <section id="xamp">
-  <div class="head"><div class="eyebrow">24 · Latest · 16 Oct</div><h2>SNR weighting steadies AmpLoc while the event lasts; the late drift is AmpLoc locating noise after the event has ended</h2>
+  <div class="head"><div class="eyebrow">24 · 16 Oct</div><h2>SNR weighting steadies AmpLoc while the event lasts; the late drift is AmpLoc locating noise after the event has ended</h2>
   <p class="muted">Marine (15 Oct) item 4: weight stations by signal-to-noise in AmpLoc's amplitude fit and test whether that stops the late-window drift, with the Carbon Glacier avalanche (ESEC 176) as the test case. Also asked here: is AmpLoc's 15 s window a good choice, and can the data tell when an event ends? AmpLoc's grid fit (ln A + B r = c + s ln r, 6 Hz, Q 200, β 3.5 km/s, 30 × 30 km grid on the summit) was re-run on the corrected station amplitudes and SNRs AmpLoc stores for every window, as a weighted least squares. Unweighted, the refit lands a median 0.26 km from AmpLoc's own solutions, so differences below come from the weights. {n_rain} Mount Rainier events (AmpLoc has station corrections only there); "error" = km from the ESEC location.</p></div>
   <div class="keys">
     <div class="key"><div class="v num">{wt["lnsnr"]["a0"]:.2f} → {wt["lnsnr"]["a1"]:.2f}<small>km</small></div><div class="l">AmpLoc's event location (its strongest 15 s window), unweighted → SNR-weighted, {wt["lnsnr"]["n"]} events. Weighting barely moves it: that window already has the clearest signal.</div></div>
