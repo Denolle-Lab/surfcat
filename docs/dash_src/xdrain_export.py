@@ -21,8 +21,8 @@ GEO = os.path.expanduser('~/surfcat/data/reference/geo')
 SUMMITS = {'rainier': (46.8529, -121.7604), 'sthelens': (46.1914, -122.1956), 'hood': (45.3735, -121.6959),
            'baker': (48.7768, -121.8144)}
 VOLC = {'rainier': 'Mount Rainier', 'sthelens': 'Mount St Helens', 'hood': 'Mount Hood', 'baker': 'Mount Baker'}
-M = ['a4', 'analyst', 'enveloc', 'amp_max', 'env_onset', 'env_peak']          # methods shown (as in section 23)
-LAB = {'a4': 'v4 picks', 'analyst': 'analyst picks', 'enveloc': 'env-loc', 'amp_max': 'AmpLoc (strongest window)',
+M = ['a4', 'a3', 'analyst', 'enveloc', 'amp_max', 'env_onset', 'env_peak']          # methods shown (as in section 23)
+LAB = {'a4': 'v4 picks', 'a3': 'v3 picks', 'analyst': 'analyst picks', 'enveloc': 'env-loc', 'amp_max': 'AmpLoc (strongest window)',
        'env_onset': 'envelope onsets', 'env_peak': 'envelope peaks', 'top': 'ESEC top', 'toe': 'ESEC toe', 'esec': 'ESEC point'}
 REL = ['same', 'downstream', 'upstream', 'other drainage']
 FAR = 5.0
@@ -132,6 +132,12 @@ ct_far = pd.crosstab(far.kind, far.relation).reindex(index=M, columns=REL).filln
 n_far, n_far_other, n_far_down = len(far), int((far.relation == 'other drainage').sum()), int((far.relation == 'downstream').sum())
 n_far_same = int((far.relation == 'same').sum())
 far_s10 = int(far.same_huc10.sum())
+fe = far.groupby('eventid').relation.agg(set)
+ev_n, ev_far = Rm.eventid.nunique(), len(fe)
+ev_other = int(fe.apply(lambda x: x == {'other drainage'}).sum())
+ev_down = int(fe.apply(lambda x: 'downstream' in x).sum())
+ev_same = int(fe.apply(lambda x: 'same' in x).sum())
+ev_k = far.groupby('eventid').size().value_counts().sort_index()
 tt = R[R.kind.isin(['top', 'toe'])]
 top_same = (int(((tt.kind == 'top') & (tt.relation == 'same')).sum()), int((tt.kind == 'top').sum()))
 toe_same = (int(((tt.kind == 'toe') & (tt.relation == 'same')).sum()), int((tt.kind == 'toe').sum()))
@@ -163,7 +169,7 @@ cl_txt = ', '.join(f'{VOLC[c]} {by_cl[c]}' for c in ['rainier', 'sthelens', 'hoo
 DATA = dict(L=LAYERS, V=VIEW, E=EV, M=M, LAB=LAB, VOLC=VOLC)
 html = f'''<!-- ===================== 16 OCT: ITEM 5, DRAINAGE ASSOCIATION ===================== -->
 <style>
-#xdrain{{--xd-a4:var(--v4);--xd-analyst:var(--fg);--xd-enveloc:var(--tri);--xd-amp_max:var(--w03);--xd-env_onset:var(--gau);--xd-env_peak:var(--good)}}
+#xdrain{{--xd-a4:var(--v4);--xd-a3:var(--m-late);--xd-analyst:var(--fg);--xd-enveloc:var(--tri);--xd-amp_max:var(--w03);--xd-env_onset:var(--gau);--xd-env_peak:var(--good)}}
 #xd-map{{width:100%;height:auto;display:block;background:var(--sunk);border-radius:6px;touch-action:none}}
 #xd-map .h12{{fill:transparent;stroke:none}}
 #xd-map .h12o{{fill:none;stroke:var(--muted);stroke-width:1;stroke-opacity:.8;pointer-events:none}}
@@ -179,39 +185,51 @@ html = f'''<!-- ===================== 16 OCT: ITEM 5, DRAINAGE ASSOCIATION =====
 #xd-map .gl:hover{{fill:#a9d2ee}}
 #xd-map text{{font:600 11px var(--f-body);fill:var(--fg);paint-order:stroke;stroke:var(--surface);stroke-width:3px;pointer-events:none}}
 .xd-ctl{{display:flex;flex-wrap:wrap;gap:8px;align-items:center}}
-.xd-ctl select{{max-width:100%}}
+.xd-grid{{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1.25fr);gap:12px;margin-top:8px;align-items:start}}
+@media (max-width:820px){{.xd-grid{{grid-template-columns:1fr}}}}
+.xd-list{{max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:6px}}
+.xd-list table{{font-size:.78rem}}.xd-list td,.xd-list th{{padding:5px 7px}}
+.xd-list thead th{{position:sticky;top:0;background:var(--surface)}}
+.xd-list tbody tr{{cursor:pointer}}.xd-list tbody tr:hover td{{background:var(--sunk)}}
+.xd-list tbody tr.sel td{{background:var(--accent-soft)}}
 #xd-tab td,#xd-tab th{{white-space:nowrap}}
 #xd-tab tr.sel td{{background:var(--accent-soft)}}
 .xd-rel{{font:500 .78rem var(--f-mono);padding:1px 6px;border-radius:4px;background:var(--sunk)}}
 .xd-rel.same{{background:var(--good-soft)}}.xd-rel.other{{background:var(--bad-soft)}}.xd-rel.down,.xd-rel.up{{background:var(--warn-soft)}}
 </style>
 <section id="xdrain">
-  <div class="head"><div class="eyebrow">25 · Latest · 16 Oct</div><h2>Large location errors land in other valleys, not further down the same flow path</h2>
-  <p class="muted">Marine (15 Oct) item 5: put the reference and every estimated location on its glacier, drainage and downstream river, and use that with the distance errors to judge which errors matter. Each point (ESEC point, ESEC top and toe, and the six method locations from section 23) is placed in a USGS HUC-12 subwatershed and HUC-10 river basin (Watershed Boundary Dataset) and on the nearest named glacier within 1 km (NHD ice masses). Each HUC-12 records the HUC-12 it drains into, so a method location is <b>same</b> (same HUC-12 as the ESEC point), <b>downstream</b> (on the ESEC point's drainage chain, i.e. along the flow path), <b>upstream</b>, or <b>other drainage</b>. {n_ev} events: {cl_txt}.</p></div>
+  <div class="head"><div class="eyebrow">25 · 16 Oct</div><h2>Large location errors land in other valleys, not further down the same flow path</h2>
+  <p class="muted">Marine (15 Oct) item 5: put the reference and every estimated location on its glacier, drainage and downstream river, and use that with the distance errors to judge which errors matter. Each point (ESEC point, ESEC top and toe, and seven method locations: v3 and v4 picks (section 19) and the five from section 23) is placed in a USGS HUC-12 subwatershed and HUC-10 river basin (Watershed Boundary Dataset) and on the nearest named glacier within 1 km (NHD ice masses). Each HUC-12 records the HUC-12 it drains into, so a method location is <b>same</b> (same HUC-12 as the ESEC point), <b>downstream</b> (on the ESEC point's drainage chain, i.e. along the flow path), <b>upstream</b>, or <b>other drainage</b>. {n_ev} events: {cl_txt}.</p></div>
   <div class="keys">
-    <div class="key"><div class="v num">{n_far_other} / {n_far}</div><div class="l">Method locations more than {FAR:.0f} km from ESEC that sit in another drainage. Only {n_far_down} lie downstream on the ESEC flow path, and {n_far_same} in the same HUC-12.</div></div>
+    <div class="key"><div class="v num">{n_far_other} / {n_far}</div><div class="l">Method locations more than {FAR:.0f} km from ESEC that sit in another drainage. Only {n_far_down} lie downstream on the ESEC flow path, and {n_far_same} in the same HUC-12. Counted per (event, method) location, so one event can count several times.</div></div>
+    <div class="key"><div class="v num">{ev_far} / {ev_n}</div><div class="l">Events with at least one method more than {FAR:.0f} km from ESEC. In {ev_other} of them every far location is in another drainage; {ev_down} have one downstream, {ev_same} one in the same HUC-12.</div></div>
     <div class="key"><div class="v num">{med.loc["same", "median"]:.1f} / {med.loc["other drainage", "median"]:.1f}<small>km</small></div><div class="l">Median distance from ESEC of locations in the same HUC-12 / in another drainage.</div></div>
     <div class="key"><div class="v num">{top_same[0]}/{top_same[1]} · {toe_same[0]}/{toe_same[1]}</div><div class="l">ESEC top · toe in the same HUC-12 as the ESEC point: the reference is consistent at this scale.</div></div>
     <div class="key"><div class="v num">{same2:.0%}</div><div class="l">Estimates within 2 km of ESEC that are in the same HUC-12. {n_near_summit} of {len(EV)} ESEC points are within 3 km of the summit, where all drainages meet, so even small errors cross them.</div></div>
   </div>
 
   <div class="card stage">
-    <div class="xd-ctl">
-      <label class="xl-meta" for="xd-ev">Event</label><select id="xd-ev"></select>
-      <button class="b" id="xd-fit" aria-pressed="true">Fit to event</button>
-      <button class="b" id="xd-all" aria-pressed="false">Whole volcano</button>
-    </div>
+    <div class="xd-ctl" role="group" aria-label="Volcano" id="xd-vol"></div>
+    <div class="xd-ctl" style="margin-top:8px"><span class="xl-meta">View</span>
+      <button class="b" id="xd-mall" aria-pressed="true">All events on this volcano</button>
+      <button class="b" id="xd-mone" aria-pressed="false">One event</button>
+      <button class="b" id="xd-prev" aria-label="Previous event">◀</button><button class="b" id="xd-next" aria-label="Next event">▶</button>
+      <button class="b" id="xd-zoom" aria-pressed="true">Zoom in</button></div>
+    <div class="xd-ctl" style="margin-top:8px" id="xd-meth"><span class="xl-meta">Methods</span></div>
     <div class="xl-read" id="xd-read" aria-live="polite" style="margin-top:8px"></div>
-    <svg id="xd-map" viewBox="0 0 960 620" role="img" aria-label="Map of HUC-12 subwatersheds, river basins and glaciers with the ESEC and estimated locations of the selected event" style="margin-top:8px"></svg>
+    <div class="xd-grid">
+      <svg id="xd-map" viewBox="0 0 960 620" role="img" aria-label="Map of HUC-12 subwatersheds, river basins and glaciers with ESEC and estimated locations"></svg>
+      <div class="xd-list"><table id="xd-evt"><thead><tr><th>ESEC</th><th>Date</th><th>Event</th><th class="r">worst km</th></tr></thead><tbody></tbody></table></div>
+    </div>
     <div class="legend" id="xd-leg" style="margin-top:6px"></div>
-    <p class="muted tiny">Thin lines: HUC-12 subwatersheds (hover for name); thick grey lines: HUC-10 river basins; blue: glaciers. Green fill with solid outline: the HUC-12 holding the ESEC point; lighter fill, dashed: the HUC-12s it drains into (its flow path). Gold star = ESEC point, ▲ top, ✕ toe of the mapped deposit. Hover a location for its distance, drainage and glacier. The table below lists the same.</p>
-    <div class="tw" style="margin-top:10px"><table id="xd-tab"><thead><tr><th>Location</th><th class="r">km from ESEC</th><th>HUC-12</th><th>River basin (HUC-10)</th><th>Glacier</th><th>vs ESEC point</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted tiny">Pick a volcano, then either see <b>all its events</b> at once (each method location joined by a line to its own ESEC star; click any star or location, or a row in the list, to open that event) or <b>one event</b>. Method buttons switch methods on and off. Thin lines: HUC-12 subwatersheds (hover for name); thick grey lines: HUC-10 river basins; blue: glaciers. One-event view: green fill with solid outline = the HUC-12 holding the ESEC point; lighter fill, dashed = the HUC-12s it drains into (its flow path); gold star = ESEC point, ▲ top, ✕ toe of the mapped deposit. "Zoom in" fits the map to the selected event, or in the all-events view to the ESEC stars (switch it off to see far-off locations). "worst km" = largest distance from ESEC among the methods shown.</p>
+    <div class="tw" style="margin-top:10px" id="xd-tabw"><table id="xd-tab"><thead><tr><th>Location</th><th class="r">km from ESEC</th><th>HUC-12</th><th>River basin (HUC-10)</th><th>Glacier</th><th>vs ESEC point</th></tr></thead><tbody></tbody></table></div>
   </div>
 
   <div class="card tw"><h3 style="margin-bottom:8px">Where each method's locations fall, relative to the ESEC point's drainage</h3>
       <table><thead><tr><th rowspan="2">Method</th><th colspan="5" class="r">all locations</th><th colspan="5" class="r">&gt; {FAR:.0f} km from ESEC</th></tr>
       <tr><th class="r">same</th><th class="r">down</th><th class="r">up</th><th class="r">other</th><th class="r">n</th><th class="r">same</th><th class="r">down</th><th class="r">up</th><th class="r">other</th><th class="r">n</th></tr></thead><tbody>{t_all}</tbody></table>
-      <p class="muted tiny" style="margin-top:8px">"down" / "up" = on the ESEC HUC-12's drainage chain below / above it. Of the {n_far} far locations, {far_s10} still drain to the same HUC-10 river basin as ESEC.</p></div>
+      <p class="muted tiny" style="margin-top:8px">"down" / "up" = on the ESEC HUC-12's drainage chain below / above it. Of the {n_far} far locations, {far_s10} still drain to the same HUC-10 river basin as ESEC. Each row counts events (one location per method per event); the "all methods" row adds them up, so it counts (event, method) pairs. By event: {ev_far} of {ev_n} events have a far location ({", ".join(f"{int(v)} with {k} method{'s' if k > 1 else ''}" for k, v in ev_k.items())} far).</p></div>
   <div class="cols">
     <div class="card tw"><h3 style="margin-bottom:8px">Distance by relation</h3>
       <table><thead><tr><th>Relation</th><th class="r">Locations</th><th class="r">Median km</th></tr></thead><tbody>{t_med}</tbody></table>
@@ -222,7 +240,7 @@ html = f'''<!-- ===================== 16 OCT: ITEM 5, DRAINAGE ASSOCIATION =====
   </div>
   <ul class="find">
     <li><span class="pill ok">answer</span><div><b>The large errors are not flow-path travel.</b> <span class="muted">If a method located a later, downslope part of a moving flow, its location would sit downstream on the ESEC point's drainage. Of the {n_far} locations more than {FAR:.0f} km off, {n_far_down} do; {n_far_other} are in another drainage, often on the far side of the volcano. So those errors are mislocations (noise picks, emergent onsets, few stations; sections 22–23), not a real source that moved down the valley.</span></div></li>
-    <li><span class="pill wip">finding</span><div><b>Tahoma Creek debris flows are not placed down Tahoma Creek.</b> <span class="muted">ESEC 178 and 320 start in Tahoma Creek (Upper Nisqually basin). Their v4 / env-loc / envelope-peak estimates land in the White River and Muddy Fork Cowlitz basins, 6–15 km away on other flanks. The one estimate in the right basin is AmpLoc's for 320 (2.1 km, Kautz Creek, the neighbouring drainage in the same Upper Nisqually basin). Select them in the map.</span></div></li>
+    <li><span class="pill wip">finding</span><div><b>Tahoma Creek debris flows are not placed down Tahoma Creek.</b> <span class="muted">ESEC 178 and 320 start in Tahoma Creek (Upper Nisqually basin). Their v4 / env-loc / envelope-peak estimates land in the White River and Muddy Fork Cowlitz basins, 6–15 km away on other flanks. The one estimate in the right basin is AmpLoc's for 320 (2.1 km, Kautz Creek, the neighbouring drainage in the same Upper Nisqually basin). Pick Mount Rainier and open them from the list.</span></div></li>
     <li><span class="pill no">caveat</span><div><b>Near the summit a drainage label is not a test.</b> <span class="muted">All HUC-12s of a volcano meet at its summit, and {n_near_summit} of {len(EV)} ESEC points are within 3 km of it. There a 0.5–2 km error already crosses into another HUC-12 (table above), so "other drainage" for a small error says nothing. The relation is informative for the far errors and for events whose source lies well down a valley.</span></div></li>
     <li><span class="pill no">caveat</span><div><b>Map scale.</b> <span class="muted">HUC-12s are 50–150 km² and do not follow every gully; named streams (NHD flowlines) could not be fetched (the USGS service times out on them), so river names come from the HUC-10 / HUC-12 names. Glacier outlines are the NHD ice masses, older than current extents.</span></div></li>
     <li><span class="pill wip">next</span><div><b>Use the drainage as a check, not a metric.</b> <span class="muted">A location in another basin, far from the summit, is a clear flag for a bad location; along the ESEC flow path it may be a moving source. A finer test would use a flow-routing grid from the DEM (steepest-descent path from the ESEC top), instead of HUC polygons.</span></div></li>
@@ -234,60 +252,80 @@ const XDRAIN={json.dumps(DATA, separators=(',', ':'), ensure_ascii=False)};
 addEventListener('DOMContentLoaded',()=>{{
   const svg=document.getElementById('xd-map');if(!svg)return;
   const NS='http://www.w3.org/2000/svg',mk=(t,a,p)=>{{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e}};
-  const X=XDRAIN,sel=document.getElementById('xd-ev'),read=document.getElementById('xd-read'),tb=document.querySelector('#xd-tab tbody');
-  const SH={{a4:'circle',analyst:'square',enveloc:'diamond',amp_max:'tri',env_onset:'ring',env_peak:'cross'}};
+  const X=XDRAIN,read=document.getElementById('xd-read'),tb=document.querySelector('#xd-tab tbody'),lst=document.querySelector('#xd-evt tbody');
+  const SH={{a4:'circle',a3:'plus',analyst:'square',enveloc:'diamond',amp_max:'tri',env_onset:'ring',env_peak:'cross'}};
   const RC={{'same':'same','downstream':'down','upstream':'up','other drainage':'other'}};
-  let mode='fit';
-  X.E.forEach((e,i)=>{{const o=document.createElement('option');o.value=i;o.textContent=`ESEC ${{e.id}} · ${{e.date}} · ${{e.name}} · ${{e.type}}`;sel.appendChild(o)}});
-  const pre=X.E.findIndex(e=>e.id===178);sel.value=pre>=0?pre:0;
+  const CLS=['rainier','sthelens','hood','baker'].filter(c=>X.E.some(e=>e.cl===c));
+  const st={{cl:'rainier',mode:'all',ev:X.E.findIndex(e=>e.id===178),zoom:true,on:new Set(X.M)}};
+  const evs=()=>X.E.map((e,i)=>i).filter(i=>X.E[i].cl===st.cl);
   function mark(g,k,x,y,r){{const c=`var(--xd-${{k}})`,s=SH[k],o={{stroke:'var(--surface)','stroke-width':2,'vector-effect':'non-scaling-stroke'}};
     if(s==='circle')return mk('circle',{{cx:x,cy:y,r,fill:c,...o}},g);
     if(s==='ring')return mk('circle',{{cx:x,cy:y,r:r*.9,fill:'var(--surface)',stroke:c,'stroke-width':3,'vector-effect':'non-scaling-stroke'}},g);
     if(s==='square')return mk('rect',{{x:x-r*.85,y:y-r*.85,width:r*1.7,height:r*1.7,fill:c,...o}},g);
     if(s==='diamond')return mk('path',{{d:`M${{x}},${{y-r*1.2}}L${{x+r*1.2}},${{y}}L${{x}},${{y+r*1.2}}L${{x-r*1.2}},${{y}}Z`,fill:c,...o}},g);
     if(s==='tri')return mk('path',{{d:`M${{x}},${{y+r*1.2}}L${{x+r*1.15}},${{y-r*.8}}L${{x-r*1.15}},${{y-r*.8}}Z`,fill:c,...o}},g);
+    if(s==='plus'){{const q=r*1.1;return mk('path',{{d:`M${{x-q}},${{y}}L${{x+q}},${{y}}M${{x}},${{y-q}}L${{x}},${{y+q}}`,stroke:c,'stroke-width':3.4,fill:'none','stroke-linecap':'round','vector-effect':'non-scaling-stroke'}},g)}}
     const q=r*.95;return mk('path',{{d:`M${{x-q}},${{y-q}}L${{x+q}},${{y+q}}M${{x-q}},${{y+q}}L${{x+q}},${{y-q}}`,stroke:c,'stroke-width':3.2,fill:'none','stroke-linecap':'round','vector-effect':'non-scaling-stroke'}},g)}}
   function star(x,y,r){{let d='';for(let i=0;i<10;i++){{const a=-Math.PI/2+i*Math.PI/5,rr=i%2?r*.45:r;d+=(i?'L':'M')+(x+rr*Math.cos(a))+','+(y+rr*Math.sin(a))}}return d+'Z'}}
-  function draw(){{const e=X.E[sel.value],L=X.L[e.cl],V=X.V[e.cl];svg.innerHTML='';
+  const hov=(el,html,click)=>{{el.addEventListener('mousemove',ev=>showTip(ev,html));el.addEventListener('mouseleave',hideTip);if(click){{el.style.cursor='pointer';el.addEventListener('click',()=>{{hideTip();click()}})}}}};
+  const worst=e=>{{const d=e.pts.filter(p=>st.on.has(p.k)&&p.d!=null).map(p=>p.d);return d.length?Math.max(...d):null}};
+  const tipP=(p,e)=>`${{e?`<b>ESEC ${{e.id}}</b> · ${{e.name}}<br>`:''}}<b>${{X.LAB[p.k]}}</b>${{p.d!=null?` · ${{p.d.toFixed(1)}} km from ESEC`:''}}<br>${{p.huc||'outside mapped HUC-12s'}}${{p.h10?` · ${{p.h10}} basin`:''}}${{p.gl?`<br>glacier: ${{p.gl}}`:''}}${{p.rel?`<br>vs ESEC: <b>${{p.rel}}</b>${{p.rel!=='same'?(p.s10?' (same river basin)':' (different river basin)'):''}}`:''}}${{e?'<br><i>click to open this event</i>':''}}`;
+  function open(i){{st.ev=i;st.mode='one';sync();draw()}}
+  function draw(){{svg.innerHTML='';const L=X.L[st.cl],V=X.V[st.cl],one=st.mode==='one',e=one?X.E[st.ev]:null;
     const W=960,Hh=620;let x0,y0,x1,y1;
-    if(mode==='all'){{[x0,y0,x1,y1]=V}}else{{const xs=e.pts.map(p=>p.x),ys=e.pts.map(p=>p.y);x0=Math.min(...xs);x1=Math.max(...xs);y0=Math.min(...ys);y1=Math.max(...ys);
-      const cx=(x0+x1)/2,cy=(y0+y1)/2,h=Math.max(5,(x1-x0)/2+2,((y1-y0)/2+2)*W/Hh);x0=cx-h;x1=cx+h;y0=cy-h*Hh/W;y1=cy+h*Hh/W}}
+    if(!st.zoom){{[x0,y0,x1,y1]=V}}else{{const P_=one?e.pts.filter(p=>!X.M.includes(p.k)||st.on.has(p.k)):evs().map(i=>X.E[i].pts.find(p=>p.k==='esec')).filter(Boolean),xs=P_.map(p=>p.x),ys=P_.map(p=>p.y);x0=Math.min(...xs);x1=Math.max(...xs);y0=Math.min(...ys);y1=Math.max(...ys);
+      const cx=(x0+x1)/2,cy=(y0+y1)/2,h=Math.max(one?5:7,(x1-x0)/2+(one?2:4),((y1-y0)/2+(one?2:4))*W/Hh);x0=cx-h;x1=cx+h;y0=cy-h*Hh/W;y1=cy+h*Hh/W}}
     const s=Math.min(W/(x1-x0),Hh/(y1-y0)),ox=(W-(x1-x0)*s)/2-x0*s,oy=(Hh-(y1-y0)*s)/2-y0*s,P=(x,y)=>[ox+x*s,oy+y*s];
     mk('rect',{{x:0,y:0,width:W,height:Hh,fill:'var(--sunk)'}},svg);
     const g=mk('g',{{transform:`translate(${{ox}},${{oy}}) scale(${{s}})`}},svg);
-    const chain=new Set(e.chain);
-    L.huc12.forEach(h=>{{const c=h.huc12===e.huc?'h12 ref':chain.has(h.huc12)?'h12 dn':'h12';const p=mk('path',{{d:h.d,class:c}},g);p.addEventListener('mousemove',ev=>showTip(ev,`<b>${{h.name}}</b><br>HUC-12 ${{h.huc12}}${{h.huc12===e.huc?'<br>holds the ESEC point':chain.has(h.huc12)?'<br>downstream of the ESEC point':''}}`));p.addEventListener('mouseleave',hideTip)}});
-    L.glacier.forEach(q=>{{const p=mk('path',{{d:q.d,class:'gl','vector-effect':'non-scaling-stroke'}},g);p.addEventListener('mousemove',ev=>showTip(ev,`<b>${{q.name}}</b>`));p.addEventListener('mouseleave',hideTip)}});
-    L.huc12.forEach(h=>mk('path',{{d:h.d,class:h.huc12===e.huc?'h12o ref':chain.has(h.huc12)?'h12o dn':'h12o','vector-effect':'non-scaling-stroke'}},g));
+    const chain=new Set(one?e.chain:[]),ref=one?e.huc:null;
+    L.huc12.forEach(h=>{{const p=mk('path',{{d:h.d,class:h.huc12===ref?'h12 ref':chain.has(h.huc12)?'h12 dn':'h12'}},g);hov(p,`<b>${{h.name}}</b><br>HUC-12 ${{h.huc12}}${{h.huc12===ref?'<br>holds the ESEC point':chain.has(h.huc12)?'<br>downstream of the ESEC point':''}}`)}});
+    L.glacier.forEach(q=>hov(mk('path',{{d:q.d,class:'gl','vector-effect':'non-scaling-stroke'}},g),`<b>${{q.name}}</b>`));
+    L.huc12.forEach(h=>mk('path',{{d:h.d,class:h.huc12===ref?'h12o ref':chain.has(h.huc12)?'h12o dn':'h12o','vector-effect':'non-scaling-stroke'}},g));
     L.huc10.forEach(q=>mk('path',{{d:q.d,class:'h10','vector-effect':'non-scaling-stroke'}},g));
     const top=mk('g',{{}},svg);
-    // summit
     const [sx,sy]=P(V[4],V[5]);mk('path',{{d:`M${{sx}},${{sy-7}}L${{sx+7}},${{sy+5}}L${{sx-7}},${{sy+5}}Z`,fill:'none',stroke:'var(--fg)','stroke-width':1.5}},top);
     mk('text',{{x:sx+9,y:sy+4}},top).textContent='summit';
-    // HUC-10 labels: one label per basin at its points' location is noisy; label the ESEC basin only
-    const es=e.pts.find(p=>p.k==='esec'),tp=e.pts.find(p=>p.k==='top'),to=e.pts.find(p=>p.k==='toe');
-    if(tp&&to){{const [a,b]=P(tp.x,tp.y),[c,d]=P(to.x,to.y);mk('line',{{x1:a,y1:b,x2:c,y2:d,stroke:'var(--warn)','stroke-width':2,'stroke-dasharray':'4 3'}},top)}}
-    const tipP=p=>`<b>${{X.LAB[p.k]}}</b>${{p.d!=null?` · ${{p.d.toFixed(1)}} km from ESEC`:''}}<br>${{p.huc||'outside mapped HUC-12s'}}${{p.h10?` · ${{p.h10}} basin`:''}}${{p.gl?`<br>glacier: ${{p.gl}}`:''}}${{p.rel?`<br>vs ESEC: <b>${{p.rel}}</b>${{p.rel!=='same'?(p.s10?' (same river basin)':' (different river basin)'):''}}`:''}}`;
-    const pts=e.pts.filter(p=>X.M.includes(p.k));
-    pts.forEach(p=>{{const [x,y]=P(p.x,p.y);if(es){{const [a,b]=P(es.x,es.y);mk('line',{{x1:a,y1:b,x2:x,y2:y,stroke:`var(--xd-${{p.k}})`,'stroke-width':1,'stroke-opacity':.5}},top)}}}});
-    pts.forEach(p=>{{const [x,y]=P(p.x,p.y);mark(top,p.k,x,y,7);const h=mk('circle',{{cx:x,cy:y,r:13,fill:'transparent'}},top);h.addEventListener('mousemove',ev=>showTip(ev,tipP(p)));h.addEventListener('mouseleave',hideTip)}});
-    [['toe','✕'],['top','▲']].forEach(([k,ch])=>{{const p=e.pts.find(q=>q.k===k);if(!p)return;const [x,y]=P(p.x,p.y);const t=mk('text',{{x,y:y+5,'text-anchor':'middle',style:'fill:var(--warn);font-size:15px'}},top);t.textContent=ch;
-      const h=mk('circle',{{cx:x,cy:y,r:11,fill:'transparent'}},top);h.addEventListener('mousemove',ev=>showTip(ev,tipP(p)));h.addEventListener('mouseleave',hideTip)}});
-    if(es){{const [x,y]=P(es.x,es.y);mk('path',{{d:star(x,y,11),fill:'var(--warn)',stroke:'var(--surface)','stroke-width':2}},top);const h=mk('circle',{{cx:x,cy:y,r:13,fill:'transparent'}},top);h.addEventListener('mousemove',ev=>showTip(ev,tipP(es)));h.addEventListener('mouseleave',hideTip)}}
-    // scale bar
+    const list=one?[st.ev]:evs();
+    // lines first, then marks, then ESEC stars on top
+    list.forEach(i=>{{const E=X.E[i],es=E.pts.find(p=>p.k==='esec');if(!es)return;const [a,b]=P(es.x,es.y);
+      E.pts.filter(p=>st.on.has(p.k)).forEach(p=>{{const [x,y]=P(p.x,p.y);mk('line',{{x1:a,y1:b,x2:x,y2:y,stroke:`var(--xd-${{p.k}})`,'stroke-width':one?1:.9,'stroke-opacity':one?.5:.35}},top)}});
+      if(one){{const tp=E.pts.find(p=>p.k==='top'),to=E.pts.find(p=>p.k==='toe');if(tp&&to){{const [c,d]=P(tp.x,tp.y),[u,v]=P(to.x,to.y);mk('line',{{x1:c,y1:d,x2:u,y2:v,stroke:'var(--warn)','stroke-width':2,'stroke-dasharray':'4 3'}},top)}}}}}});
+    list.forEach(i=>{{const E=X.E[i];E.pts.filter(p=>st.on.has(p.k)).forEach(p=>{{const [x,y]=P(p.x,p.y);mark(top,p.k,x,y,one?7:5);hov(mk('circle',{{cx:x,cy:y,r:one?13:9,fill:'transparent'}},top),tipP(p,one?null:E),one?null:()=>open(i))}})}});
+    if(one)[['toe','✕'],['top','▲']].forEach(([k,ch])=>{{const p=e.pts.find(q=>q.k===k);if(!p)return;const [x,y]=P(p.x,p.y);mk('text',{{x,y:y+5,'text-anchor':'middle',style:'fill:var(--warn);font-size:15px'}},top).textContent=ch;hov(mk('circle',{{cx:x,cy:y,r:11,fill:'transparent'}},top),tipP(p))}});
+    list.forEach(i=>{{const E=X.E[i],es=E.pts.find(p=>p.k==='esec');if(!es)return;const [x,y]=P(es.x,es.y);mk('path',{{d:star(x,y,one?11:8),fill:'var(--warn)',stroke:'var(--surface)','stroke-width':1.5}},top);
+      hov(mk('circle',{{cx:x,cy:y,r:11,fill:'transparent'}},top),one?tipP(es):`<b>ESEC ${{E.id}}</b> · ${{E.date}}<br>${{E.name}} · ${{E.type}}<br>worst method ${{worst(E)!=null?worst(E).toFixed(1)+' km':'·'}}<br><i>click to open this event</i>`,one?null:()=>open(i))}});
     const kmb=(x1-x0)>30?10:(x1-x0)>12?5:2;mk('line',{{x1:16,y1:Hh-16,x2:16+kmb*s,y2:Hh-16,stroke:'var(--fg)','stroke-width':2.5}},svg);mk('text',{{x:18,y:Hh-24}},svg).textContent=kmb+' km';
-    // readout + table
-    read.innerHTML=`<b>ESEC ${{e.id}}</b> · ${{e.date}} · ${{e.name}} · ${{e.type}}${{e.cls?' ('+e.cls+')':''}} · ESEC point ${{e.rs}} km from the ${{X.VOLC[e.cl]}} summit, in <b>${{es&&es.huc||'?'}}</b>${{es&&es.h10?' ('+es.h10+' basin)':''}}${{es&&es.gl?', '+es.gl:''}}. Flow path: ${{e.chain.length}} HUC-12s downstream shown dashed.`;
-    const order=['esec','top','toe',...X.M];
-    tb.innerHTML=e.pts.slice().sort((a,b)=>order.indexOf(a.k)-order.indexOf(b.k)).map(p=>`<tr><td>${{X.M.includes(p.k)?`<span class="xl-sw" style="background:var(--xd-${{p.k}})"></span>`:''}}${{X.LAB[p.k]}}</td><td class="r num">${{p.d!=null?p.d.toFixed(1):p.k==='esec'?'0':'·'}}</td><td>${{p.huc||'·'}}</td><td>${{p.h10||'·'}}</td><td>${{p.gl||'·'}}</td><td>${{p.rel?`<span class="xd-rel ${{RC[p.rel]}}">${{p.rel}}</span>`:'·'}}</td></tr>`).join('');
+    // readout + tables
+    if(one){{const es=e.pts.find(p=>p.k==='esec');
+      read.innerHTML=`<b>ESEC ${{e.id}}</b> · ${{e.date}} · ${{e.name}} · ${{e.type}}${{e.cls?' ('+e.cls+')':''}} · ESEC point ${{e.rs}} km from the ${{X.VOLC[e.cl]}} summit, in <b>${{es&&es.huc||'?'}}</b>${{es&&es.h10?' ('+es.h10+' basin)':''}}${{es&&es.gl?', '+es.gl:''}}. Flow path: ${{e.chain.length}} HUC-12s downstream shown dashed.`;
+      const order=['esec','top','toe',...X.M];
+      tb.innerHTML=e.pts.filter(p=>!X.M.includes(p.k)||st.on.has(p.k)).sort((a,b)=>order.indexOf(a.k)-order.indexOf(b.k)).map(p=>`<tr><td>${{X.M.includes(p.k)?`<span class="xl-sw" style="background:var(--xd-${{p.k}})"></span>`:''}}${{X.LAB[p.k]}}</td><td class="r num">${{p.d!=null?p.d.toFixed(1):p.k==='esec'?'0':'·'}}</td><td>${{p.huc||'·'}}</td><td>${{p.h10||'·'}}</td><td>${{p.gl||'·'}}</td><td>${{p.rel?`<span class="xd-rel ${{RC[p.rel]}}">${{p.rel}}</span>`:'·'}}</td></tr>`).join('')}}
+    else{{const ii=evs(),pts=ii.flatMap(i=>X.E[i].pts.filter(p=>st.on.has(p.k)&&p.d!=null)),far=pts.filter(p=>p.d>5),oth=far.filter(p=>p.rel==='other drainage').length;
+      read.innerHTML=`<b>${{X.VOLC[st.cl]}}</b> · ${{ii.length}} events · ${{pts.length}} method locations shown, ${{far.length}} more than 5 km from their ESEC point (${{oth}} of them in another drainage). Click a star, a location or a row to open one event.`;
+      tb.innerHTML=''}}
+    document.getElementById('xd-tabw').hidden=!one;
+    lst.querySelectorAll('tr').forEach(r=>r.classList.toggle('sel',one&&+r.dataset.i===st.ev));
   }}
-  const sw=k=>{{const S=24,c=S/2,svgs=document.createElementNS(NS,'svg');svgs.setAttribute('width',S);svgs.setAttribute('height',S);svgs.style.verticalAlign='middle';mark(svgs,k,c,c,6);return svgs.outerHTML}};
-  document.getElementById('xd-leg').innerHTML=X.M.map(k=>`<span>${{sw(k)}}${{X.LAB[k]}}</span>`).join('')+`<span><svg width="24" height="24" style="vertical-align:middle"><path d="${{star(12,12,9)}}" fill="var(--warn)"/></svg>ESEC point</span>`;
-  sel.onchange=draw;
-  const bf=document.getElementById('xd-fit'),ba=document.getElementById('xd-all');
-  bf.onclick=()=>{{mode='fit';bf.setAttribute('aria-pressed',true);ba.setAttribute('aria-pressed',false);draw()}};
-  ba.onclick=()=>{{mode='all';ba.setAttribute('aria-pressed',true);bf.setAttribute('aria-pressed',false);draw()}};
-  draw();
+  function sync(){{
+    document.querySelectorAll('#xd-vol button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cl===st.cl));
+    document.getElementById('xd-mall').setAttribute('aria-pressed',st.mode==='all');document.getElementById('xd-mone').setAttribute('aria-pressed',st.mode==='one');
+    document.getElementById('xd-zoom').setAttribute('aria-pressed',st.zoom);
+    lst.innerHTML=evs().map(i=>{{const e=X.E[i],w=worst(e);return `<tr data-i="${{i}}"><td class="num">${{e.id}}</td><td class="num">${{e.date}}</td><td>${{e.name.replace(', '+X.VOLC[e.cl],'')}}<br><span class="muted">${{e.type}}</span></td><td class="r num">${{w!=null?w.toFixed(1):'·'}}</td></tr>`}}).join('');
+    lst.querySelectorAll('tr').forEach(r=>r.onclick=()=>open(+r.dataset.i));
+  }}
+  const vb=document.getElementById('xd-vol');vb.innerHTML='<span class="xl-meta">Volcano</span>'+CLS.map(c=>`<button class="b" data-cl="${{c}}">${{X.VOLC[c]}} (${{X.E.filter(e=>e.cl===c).length}})</button>`).join('');
+  vb.querySelectorAll('button').forEach(b=>b.onclick=()=>{{st.cl=b.dataset.cl;if(X.E[st.ev].cl!==st.cl)st.ev=evs()[0];st.mode='all';sync();draw()}});
+  const mb=document.getElementById('xd-meth');
+  X.M.forEach(k=>{{const b=document.createElement('button');b.className='chip';b.setAttribute('aria-pressed','true');b.innerHTML=`<svg width="16" height="16" style="vertical-align:middle"></svg>${{X.LAB[k]}}`;mark(b.querySelector('svg'),k,8,8,5);
+    b.onclick=()=>{{st.on.has(k)?st.on.delete(k):st.on.add(k);b.setAttribute('aria-pressed',st.on.has(k));sync();draw()}};mb.appendChild(b)}});
+  document.getElementById('xd-mall').onclick=()=>{{st.mode='all';sync();draw()}};
+  document.getElementById('xd-mone').onclick=()=>{{st.mode='one';sync();draw()}};
+  document.getElementById('xd-zoom').onclick=()=>{{st.zoom=!st.zoom;sync();draw()}};
+  const step=d=>{{const ii=evs(),k=ii.indexOf(st.ev);st.ev=ii[(k<0?0:k+d+ii.length)%ii.length];st.mode='one';sync();draw()}};
+  document.getElementById('xd-prev').onclick=()=>step(-1);document.getElementById('xd-next').onclick=()=>step(1);
+  document.getElementById('xd-leg').innerHTML=X.M.map(k=>{{const t=document.createElementNS(NS,'svg');t.setAttribute('width',24);t.setAttribute('height',24);t.style.verticalAlign='middle';mark(t,k,12,12,6);return `<span>${{t.outerHTML}}${{X.LAB[k]}}</span>`}}).join('')+`<span><svg width="24" height="24" style="vertical-align:middle"><path d="${{star(12,12,9)}}" fill="var(--warn)"/></svg>ESEC point</span>`;
+  sync();draw();
 }});
 </script>
 '''

@@ -215,7 +215,7 @@ def main():
     R = relate(P)
     R.to_csv(os.path.join(DST, 'relations.csv'), index=False)
     pd.set_option('display.width', 220)
-    M = ['a4', 'analyst', 'enveloc', 'amp_max', 'env_onset', 'env_peak', 'top', 'toe']
+    M = ['a4', 'a3', 'analyst', 'enveloc', 'amp_max', 'env_onset', 'env_peak', 'top', 'toe']
     print('\nrelation of each location to the ESEC point (counts):')
     print(pd.crosstab(R.kind, R.relation).reindex(M).fillna(0).astype(int).to_string())
     print('\nmedian distance (km) by relation:')

@@ -168,7 +168,7 @@ def compare(args):
     out = []
     for eid, e in ev.iterrows():
         rec = {}
-        for m in ('a4', 'analyst'):
+        for m in ('a4', 'a3', 'analyst'):
             if (eid, m) in loc.index:
                 q = loc.loc[(eid, m)]
                 rec[m] = (q.lat, q.lon)
