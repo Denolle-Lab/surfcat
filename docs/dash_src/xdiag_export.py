@@ -79,7 +79,7 @@ imgs = ''.join(f'<img src="figures/xdiag_{eid}.png" data-ev="{eid}" alt="ESEC {e
 a4p = la[(la.method == 'a4')].set_index('eventid').err_km
 sec = f'''<!-- ===================== 15 OCT: ITEM 3, ONE TIME REFERENCE ===================== -->
 <section id="xdiag">
-  <div class="head"><div class="eyebrow">23 · Latest · 15 Oct</div><h2>env-loc locates the start of an event, like the picks; the strongest shaking sits several km away</h2>
+  <div class="head"><div class="eyebrow">23 · 15 Oct</div><h2>env-loc locates the start of an event, like the picks; the strongest shaking sits several km away</h2>
   <p class="muted">Marine (15 Oct) item 3: plot every method on the same station order and the same time reference, check what the envelope lags in env-loc are measured from, and separate where an event starts from where it radiates most strongly. For every event the envelopes are rebuilt exactly as env-loc builds them (1–8 Hz, 0.2 Hz smoothing), and per station three times are read off, all in seconds from the ESEC start: the <b>onset</b> (first time the envelope rises 20% of the way from its noise level to its peak), the <b>peak</b>, and the <b>centroid</b> (energy-weighted mean time). The onsets, peaks and centroids are then each located with the same grid locator as the picks (DEM surface, 1.5–3.5 km/s, 20 km station cut, 3 s outlier loop).</p></div>
   <div class="card tw"><h3 style="margin-bottom:8px">What time each method uses</h3><table><thead><tr><th>Method</th><th>Time information</th><th>Window</th></tr></thead><tbody>
     <tr><td>v4 / analyst picks</td><td>absolute first-arrival time at each station</td><td>picks searched −60…+150 s</td></tr>
