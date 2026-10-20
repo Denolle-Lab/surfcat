@@ -186,11 +186,11 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
 <div class="wrap">
 
 <header class="head">
-  <div class="eyebrow">surfcat · su first-arrival picker · updated 17 Oct 2026</div>
+  <div class="eyebrow">surfcat · su first-arrival picker · updated 20 Oct 2026</div>
   <h1>SU Picker: from data to the v4 test result</h1>
   <p class="lede">A picker for surface events (rockfalls, avalanches, debris flows, lahars) at Cascades volcanoes, trained only on our own data (no outside pre-trained weights). It reads a 3-component waveform, turns it into a spectrogram inside the model, and marks where an su event starts. It also learns to say "this is an earthquake, not su". This page covers the whole path: the data, the model, the four model versions, the earthquake problem, the final test and every missed event.</p>
   <nav class="toc" aria-label="Sections">
-    <a href="#how">how it works</a><a href="#data">data</a><a href="#arch">architecture</a><a href="#versions">v1 → v4</a><a href="#training">training runs</a><a href="#eq">earthquakes</a><a href="#baselines">PhaseNet</a><a href="#eqlike">eq-like su</a><a href="#seam">seam fix</a><a href="#test">test</a><a href="#misses">misses</a><a href="#eqcap">eq noise cap</a><a href="#trdiag">training diagnosis</a><a href="#aug3">training data</a><a href="#oct7">7 Oct items</a><a href="#eqcheck">eq-like check + clean retrain</a><a href="#augtest">augmented test</a><a href="#xvolc">Rainier vs all volcanoes</a><a href="#xloc">location</a><a href="#xproc">how locating works</a><a href="#xres">residual cutoff</a><a href="#xver">reference + missing stations</a><a href="#xdiag">onset vs strongest</a><a href="#xamp">SNR-weighted AmpLoc</a><a href="#xdrain">drainages</a><a href="#xmaxerr">v4/v3 by class + max error</a><a href="#xassoc">association</a><a href="#next">next</a>
+    <a href="#how">how it works</a><a href="#data">data</a><a href="#arch">architecture</a><a href="#versions">v1 → v4</a><a href="#training">training runs</a><a href="#eq">earthquakes</a><a href="#baselines">PhaseNet</a><a href="#eqlike">eq-like su</a><a href="#seam">seam fix</a><a href="#test">test</a><a href="#misses">misses</a><a href="#eqcap">eq noise cap</a><a href="#trdiag">training diagnosis</a><a href="#aug3">training data</a><a href="#oct7">7 Oct items</a><a href="#eqcheck">eq-like check + clean retrain</a><a href="#augtest">augmented test</a><a href="#xvolc">Rainier vs all volcanoes</a><a href="#xloc">location</a><a href="#xproc">how locating works</a><a href="#xres">residual cutoff</a><a href="#xver">reference + missing stations</a><a href="#xdiag">onset vs strongest</a><a href="#xamp">SNR-weighted AmpLoc</a><a href="#xdrain">drainages</a><a href="#xmaxerr">v4/v3 by class + max error</a><a href="#xassoc">association</a><a href="#xnwac">NWAC check</a><a href="#next">next</a>
   </nav>
 </header>
 
@@ -223,6 +223,7 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
     <div class="step"><span class="pill ok">5 of 5</span><b>Drainages</b><span>Locations on HUC-12 / river basins / glaciers: 50 of 59 errors &gt; 5 km land in another drainage, only 4 down the flow path (section 25)</span></div>
     <div class="step"><span class="pill ok">done</span><b>v4 / v3 by class</b><span>Floods: only 2 of 12 located. Falls and rock/ice avalanches about 1.5–2 km. The tail (snow avalanches) comes from mistimed picks or too few stations, not noisy stations; a QC flag catches 8 of 8 v4 errors over 5 km (section 26)</span></div>
     <div class="step"><span class="pill ok">done</span><b>Association on continuous data</b><span>v4/v3 over 24 h around 62 ESEC events; GaMMA, PyOcto, REAL and two of ours within 1–3 events of each other; recall limited by picks, not association (section 27)</span></div>
+    <div class="step"><span class="pill ok">done</span><b>Independent check: NWAC</b><span>8 avalanches pinned by NWAC observers and timed by the USGS, Wes or the report: median 2.0 km, 3 over 5 km; date-only reports cannot be matched to their signal (section 28)</span></div>
   </div>
 </section>
 
@@ -667,7 +668,7 @@ __MISSGALHTML__
 
 <!-- ===================== MARINE 7 OCT ITEMS ===================== -->
 <section id="oct7">
-  <div class="head"><div class="eyebrow">15 · Latest · Marine's list from 7 Oct</div><h2>Five action items, and where each one stands</h2>
+  <div class="head"><div class="eyebrow">15 · Marine's list from 7 Oct</div><h2>Five action items, and where each one stands</h2>
   <p class="muted">The list from the 7 Oct meeting: why train loss sits above dev loss, why bigger batches did not smooth the curves, what the literature says about event duration and frequency, a physical frequency augmentation (time stretch), and a retrain to check whether it helps. All numbers below are on dev or on train. The sealed test set was not used.</p></div>
   <div class="strip" role="list">
     <a class="step" role="listitem" href="#gap" style="text-decoration:none;color:inherit"><span class="pill ok">answered</span><b>1 · Train loss &gt; dev loss</b><span>It comes from augmentation. With augmentation off, train loss is 4% below dev.</span></a>
@@ -1419,9 +1420,12 @@ __XMAXERR__
 
 __XASSOC__
 
+__XNWAC__
+
 <section id="next">
-  <div class="head"><div class="eyebrow">28 · Next</div><h2>Proposed next steps</h2></div>
+  <div class="head"><div class="eyebrow">29 · Next</div><h2>Proposed next steps</h2></div>
   <ol class="next">
+    <li><div><b>More independent avalanches, and picks on the long ones.</b> <span class="muted">Ask the USGS (Wes) for event times of NWAC-reported avalanches after August 2025, and make the picker mark the long emergent Hood avalanches it now picks at 3 stations or fewer (section 28).</span></div></li>
     <li><div><b>Marine reviews two lists:</b> <span class="muted">the 168 eq-like su picks, and the 62 timing misses left after the seam fix. If the timing misses are label error, tolerance or labels change, not the model.</span></div></li>
     <li><div><b>Second seed for v4 and v4 + cap.</b> <span class="muted">Decide whether the noise cap becomes the default augmentation; a 1–2 point gap is within single-seed noise.</span></div></li>
     <li><div><b>Raise the real-noise floor from −5 to 0 dB.</b> <span class="muted">Removes the training windows whose onset is fully buried (7 Oct item 1). Small, cheap change; check with two seeds.</span></div></li>
