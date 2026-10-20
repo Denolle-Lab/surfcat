@@ -186,11 +186,11 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
 <div class="wrap">
 
 <header class="head">
-  <div class="eyebrow">surfcat · su first-arrival picker · updated 16 Oct 2026</div>
+  <div class="eyebrow">surfcat · su first-arrival picker · updated 17 Oct 2026</div>
   <h1>SU Picker: from data to the v4 test result</h1>
   <p class="lede">A picker for surface events (rockfalls, avalanches, debris flows, lahars) at Cascades volcanoes, trained only on our own data (no outside pre-trained weights). It reads a 3-component waveform, turns it into a spectrogram inside the model, and marks where an su event starts. It also learns to say "this is an earthquake, not su". This page covers the whole path: the data, the model, the four model versions, the earthquake problem, the final test and every missed event.</p>
   <nav class="toc" aria-label="Sections">
-    <a href="#how">how it works</a><a href="#data">data</a><a href="#arch">architecture</a><a href="#versions">v1 → v4</a><a href="#training">training runs</a><a href="#eq">earthquakes</a><a href="#baselines">PhaseNet</a><a href="#eqlike">eq-like su</a><a href="#seam">seam fix</a><a href="#test">test</a><a href="#misses">misses</a><a href="#eqcap">eq noise cap</a><a href="#trdiag">training diagnosis</a><a href="#aug3">training data</a><a href="#oct7">7 Oct items</a><a href="#eqcheck">eq-like check + clean retrain</a><a href="#augtest">augmented test</a><a href="#xvolc">Rainier vs all volcanoes</a><a href="#xloc">location</a><a href="#xproc">how locating works</a><a href="#xres">residual cutoff</a><a href="#xver">reference + missing stations</a><a href="#xdiag">onset vs strongest</a><a href="#xamp">SNR-weighted AmpLoc</a><a href="#xdrain">drainages</a><a href="#xmaxerr">v4/v3 by class + max error</a><a href="#next">next</a>
+    <a href="#how">how it works</a><a href="#data">data</a><a href="#arch">architecture</a><a href="#versions">v1 → v4</a><a href="#training">training runs</a><a href="#eq">earthquakes</a><a href="#baselines">PhaseNet</a><a href="#eqlike">eq-like su</a><a href="#seam">seam fix</a><a href="#test">test</a><a href="#misses">misses</a><a href="#eqcap">eq noise cap</a><a href="#trdiag">training diagnosis</a><a href="#aug3">training data</a><a href="#oct7">7 Oct items</a><a href="#eqcheck">eq-like check + clean retrain</a><a href="#augtest">augmented test</a><a href="#xvolc">Rainier vs all volcanoes</a><a href="#xloc">location</a><a href="#xproc">how locating works</a><a href="#xres">residual cutoff</a><a href="#xver">reference + missing stations</a><a href="#xdiag">onset vs strongest</a><a href="#xamp">SNR-weighted AmpLoc</a><a href="#xdrain">drainages</a><a href="#xmaxerr">v4/v3 by class + max error</a><a href="#xassoc">association</a><a href="#next">next</a>
   </nav>
 </header>
 
@@ -222,6 +222,7 @@ footer{font-size:.8rem;color:var(--muted);border-top:1px solid var(--line);paddi
     <div class="step"><span class="pill ok">4 of 5</span><b>SNR-weighted AmpLoc</b><span>Weighting steadies weak-signal windows; late drift = locating noise after the event ends; window length 5–30 s not the lever (section 24)</span></div>
     <div class="step"><span class="pill ok">5 of 5</span><b>Drainages</b><span>Locations on HUC-12 / river basins / glaciers: 50 of 59 errors &gt; 5 km land in another drainage, only 4 down the flow path (section 25)</span></div>
     <div class="step"><span class="pill ok">done</span><b>v4 / v3 by class</b><span>Floods: only 2 of 12 located. Falls and rock/ice avalanches about 1.5–2 km. The tail (snow avalanches) comes from mistimed picks or too few stations, not noisy stations; a QC flag catches 8 of 8 v4 errors over 5 km (section 26)</span></div>
+    <div class="step"><span class="pill ok">done</span><b>Association on continuous data</b><span>v4/v3 over 24 h around 62 ESEC events; GaMMA, PyOcto, REAL and two of ours within 1–3 events of each other; recall limited by picks, not association (section 27)</span></div>
   </div>
 </section>
 
@@ -1416,8 +1417,10 @@ __XDRAIN__
 
 __XMAXERR__
 
+__XASSOC__
+
 <section id="next">
-  <div class="head"><div class="eyebrow">27 · Next</div><h2>Proposed next steps</h2></div>
+  <div class="head"><div class="eyebrow">28 · Next</div><h2>Proposed next steps</h2></div>
   <ol class="next">
     <li><div><b>Marine reviews two lists:</b> <span class="muted">the 168 eq-like su picks, and the 62 timing misses left after the seam fix. If the timing misses are label error, tolerance or labels change, not the model.</span></div></li>
     <li><div><b>Second seed for v4 and v4 + cap.</b> <span class="muted">Decide whether the noise cap becomes the default augmentation; a 1–2 point gap is within single-seed noise.</span></div></li>
