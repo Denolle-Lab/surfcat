@@ -294,7 +294,7 @@ ul.f{{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:8px;max
 </style>"""
     status = [('1', 'Combine onset-based locations: surfaces vs averaging', 'ok', 'done'),
               ('2', 'Group by measurement type: onset vs centroid', 'ok', 'done'),
-              ('3', 'Association on continuous data vs catalog', 'wip', 'first pass, main §27'),
+              ('3', 'Association on continuous data vs catalog', 'ok', 'done, main §27: six associators incl. PhaseLink, checked against Wes\'s catalog'),
               ('4', 'Station robustness: leave-one-out, residual removal, azimuthal gap', 'no', 'not started'),
               ('5', '49-event summary: error histograms, glacier / drainage hit rate', 'no', 'not started')]
     strip = ''.join(f'<div class="step"><b>{n} · {html.escape(t)}</b><span class="pill {c}">{s}</span></div>' for n, t, c, s in status)

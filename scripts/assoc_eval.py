@@ -64,12 +64,8 @@ def relocate(picks, lat0, lon0, sta):
     return float(np.hypot(b['x'], b['y']))
 
 
-def main():
-    os.makedirs(DST, exist_ok=True)
-    G = pd.read_csv(os.path.join(A, 'groups.csv'))
-    G['split'] = ['dev' if int(g[1:]) % 2 == 0 else 'test' for g in G.group]
-    done = {os.path.basename(p)[:-4] for p in glob.glob(os.path.join(A, 'picks', '*.csv'))}
-    G = G[G.group.isin(done)]
+def truth():
+    """ESEC, PNSN su and ComCat earthquake tables (assoc_truth.py) with times in s."""
     es = pd.read_csv(os.path.join(A, 'esec.csv'))
     es['t'] = ts(es.time)
     su = pd.read_csv(os.path.join(A, 'su.csv'))
@@ -77,6 +73,32 @@ def main():
     eq = pd.read_csv(os.path.join(A, 'eq.csv'))
     eq['tp'] = ts(eq.t_p)
     eq['after'] = np.where((eq.mag >= 5.5) & (eq.dist_km > 1000), 900, 60)
+    return es, su, eq
+
+
+def classify(t, group, eq, su, es):
+    """Kind of each associated origin time t (s) in one group: esec > su > eq > other (later rules
+    overwrite earlier ones), and (>= 4 stations, found) for each PNSN su event."""
+    kind = np.full(len(t), 'other', dtype=object)
+    for r in eq[eq.group == group].itertuples():
+        kind[(t >= r.tp - 15) & (t <= r.tp + r.after)] = 'eq'
+    hit_su = []
+    for r in su[su.group == group].itertuples():
+        k = (t >= r.t - 25) & (t <= r.t + 5)
+        kind[k] = 'su'
+        hit_su.append((r.n_sta >= 4, bool(k.any())))
+    for r in es[es.group == group].itertuples():
+        kind[(t >= r.t - 60) & (t <= r.t + 150)] = 'esec'
+    return kind, hit_su
+
+
+def main():
+    os.makedirs(DST, exist_ok=True)
+    G = pd.read_csv(os.path.join(A, 'groups.csv'))
+    G['split'] = ['dev' if int(g[1:]) % 2 == 0 else 'test' for g in G.group]
+    done = {os.path.basename(p)[:-4] for p in glob.glob(os.path.join(A, 'picks', '*.csv'))}
+    G = G[G.group.isin(done)]
+    es, su, eq = truth()
     sta = pd.read_csv(os.path.join(A, 'stations.csv'))
     S, M = [], []
     for d in sorted(glob.glob(os.path.join(A, 'out', '*', '*', '*'))):
@@ -89,20 +111,10 @@ def main():
         for g in G.itertuples():
             E = pd.read_csv(os.path.join(d, f'{g.group}.csv'))
             E['t'] = ts(E.time) if len(E) else []
-            kind = np.full(len(E), 'other', dtype=object)
-            q = eq[eq.group == g.group]
-            for r in q.itertuples():
-                kind[(E.t.values >= r.tp - 15) & (E.t.values <= r.tp + r.after)] = 'eq'
-            s_ = su[su.group == g.group]
-            hit_su = []
-            for r in s_.itertuples():
-                k = (E.t.values >= r.t - 25) & (E.t.values <= r.t + 5)
-                kind[k] = 'su'
-                hit_su.append((r.n_sta >= 4, bool(k.any())))
+            kind, hit_su = classify(E.t.values, g.group, eq, su, es)
             e_ = es[es.group == g.group]
             for r in e_.itertuples():
                 k = np.where((E.t.values >= r.t - 60) & (E.t.values <= r.t + 150))[0]
-                kind[k] = 'esec'
                 row = dict(assoc=assoc, model=model, cfg=cfg, split=g.split, group=g.group, eventid=r.eventid, cls=r.cls, found=len(k) > 0)
                 if len(k):
                     j = k[np.argmax(E.n_picks.values[k])]
