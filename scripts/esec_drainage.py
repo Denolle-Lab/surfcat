@@ -11,12 +11,16 @@ env-loc, AmpLoc first / strongest window).
 Per point: HUC-12 and HUC-10, glacier containing it (or nearest within 1 km). Per method point vs the ESEC point: same HUC-12, or downstream / upstream of it
 along the tohuc chain, or a different drainage; and whether both drain to the same HUC-10.
 
+`combined` places the 17 Oct item 1 combinations (esec_combine.py: median, sum and product of the
+onset, centroid and everything sets) the same way, against the same ESEC points.
+
 Run in the `surface` env (shapely, pyproj):
-    ~/miniconda3/envs/surface/bin/python scripts/esec_drainage.py
-Out: data/esec_loc/drainage/{points,relations}.csv
+    ~/miniconda3/envs/surface/bin/python scripts/esec_drainage.py [combined]
+Out: data/esec_loc/drainage/{points,relations}.csv, combined_{points,relations}.csv
 """
 import json
 import os
+import sys
 import urllib.parse
 import urllib.request
 
@@ -43,6 +47,7 @@ HALF = 0.35         # deg: layers fetched within summit +- HALF (points further 
 TILE = {'huc12': 1.0, 'glacier': 0.24, 'huc10': 1.0}     # per-request tile size, deg
 EXTENT = {'huc12': HALF, 'glacier': 0.12, 'huc10': HALF}   # glaciers only near the summit
 UTM = Transformer.from_crs(4326, 32610, always_xy=True).transform     # UTM 10N, metres
+COMBINED = ['onset', 'centroid', 'everything']      # esec_combine.py sets, kind = <set>_<how>
 
 
 def fetch(layer, bbox, page=500, simplify=0.0001):
@@ -207,6 +212,21 @@ def relate(P):
     return pd.DataFrame(rows)
 
 
+def combined():
+    c = pd.read_csv(os.path.join(OUT, 'combine', 'locations.csv'))
+    c = c[c.set.isin(COMBINED) & c.how.isin(['median', 'sum', 'product'])]
+    e = points()
+    e = e[e.kind == 'esec']
+    p = pd.concat([e, pd.DataFrame(dict(eventid=c.eventid.values, kind=(c.set + '_' + c.how).values, lat=c.lat.values, lon=c.lon.values))],
+                  ignore_index=True)
+    p['cluster'] = p.eventid.map(e.set_index('eventid').cluster)
+    P = classify(p)
+    R = relate(P)
+    P[P.kind != 'esec'].to_csv(os.path.join(DST, 'combined_points.csv'), index=False)
+    R.to_csv(os.path.join(DST, 'combined_relations.csv'), index=False)
+    print(pd.crosstab(R.kind, R.relation).to_string())
+
+
 def main():
     os.makedirs(GEO, exist_ok=True)
     os.makedirs(DST, exist_ok=True)
@@ -226,4 +246,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    combined() if sys.argv[1:] == ['combined'] else main()
