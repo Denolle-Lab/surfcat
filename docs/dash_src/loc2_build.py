@@ -151,11 +151,16 @@ def cdf_svg(p, keys, labels=None):
     return ''.join(s)
 
 
+DARK = {'a4': '#f07ab0', 'a3': '#7ea6ee', 'analyst': '#e4e9e6', 'env_onset': '#6cc685', 'enveloc': '#e2b04f',
+        'env_peak': '#c49ae6', 'env_centroid': '#f0a064', 'amp_max': '#7ea6ee', 'sum': '#f0a064', 'product': '#c49ae6',
+        'mean': '#6f7c77', 'median': '#5cc2ad'}
+RAMP_L = ['#fbe9e4', '#f3c4b8', '#e8977f', '#d4654a', '#ad3b28', '#7a2216']   # error bands, light: darker = farther
+RAMP_D = ['#3a2520', '#5a3128', '#86402f', '#b85a40', '#e0866a', '#f6b9a6']   # dark: brighter = farther
 RB = os.path.join(D, 'robust')
 SM = os.path.join(D, 'summary')
 SLAB = {'a4': 'v4 picks', 'a3': 'v3 picks', 'analyst': 'analyst picks', 'env_onset': 'envelope onsets', 'enveloc': 'env-loc (XCOR)',
         'amp_max': 'AmpLoc strongest window', 'env_peak': 'envelope peaks', 'env_centroid': 'envelope centroids',
-        'onset_median': 'median of onset locations (1)', 'filtered_a4': 'v4, residual-filtered (4)', 'assoc_a4': 'v4 + GaMMA, relocated (main §27)'}
+        'onset_median': 'median of onset locations (item 1)', 'filtered_a4': 'v4, residual-filtered (item 4)', 'assoc_a4': 'v4 + GaMMA, relocated (main §27)'}
 EST_ORDER = ['onset_median', 'analyst', 'amp_max', 'a4', 'filtered_a4', 'assoc_a4', 'a3', 'enveloc', 'env_onset', 'env_centroid', 'env_peak']
 BLAB = ['< 1', '1–2', '2–3', '3–5', '5–10', '> 10']
 REL = {'same': 'S', 'downstream': 'D', 'upstream': 'U', 'other drainage': 'O', 'no HUC': '?'}
@@ -218,7 +223,7 @@ def hist_svg(H):
     return ''.join(s)
 
 
-def robust_section():
+def robust_parts():
     E = pd.read_csv(os.path.join(RB, 'events.csv'))
     R = pd.read_csv(os.path.join(RB, 'rules.csv'))
     S = pd.read_csv(os.path.join(RB, 'steps.csv')).sort_values(['eventid', 'method', 'step'])
@@ -262,12 +267,9 @@ def robust_section():
     g_hi, g_lo = a4[a4.gap > 180], a4[a4.gap <= 180]
     rule_pre = R[(R.method == 'a4') & (R.rule == '|res| > 1.5 s while >= 5 stations and gap <= 180 deg')]
     dpre = rule_pre.err_km - rule_pre.base_err
-    return f"""
-<section id="robust">
-  <div class="head"><div class="eyebrow">4 · Station robustness</div>
-  <h2>The azimuthal gap, not the choice of stations, decides whether a pick location holds: every v4 error over 5 km has a gap above 180°, and removing stations does not fix it</h2>
-  <p class="lede">For every v4 and v3 location of section 19: the stations used and the azimuthal gap seen from the location itself; each station left out in turn; the 200-resample station bootstrap; and the station with the largest residual removed again and again until fewer than 4 consistent picks remain, tracking error, station count and gap at each step.</p></div>
-  <div class="keys">
+    h2 = f"""The azimuthal gap, not the choice of stations, decides whether a pick location holds: every v4 error over 5 km has a gap above 180°, and removing stations does not fix it"""
+    lede = f"""For every v4 and v3 location of section 19: the stations used and the azimuthal gap seen from the location itself; each station left out in turn; the 200-resample station bootstrap; and the station with the largest residual removed again and again until fewer than 4 consistent picks remain, tracking error, station count and gap at each step."""
+    body = f"""  <div class="keys">
     <div class="key"><div class="v num">{int((far4 & (a4.gap > 180)).sum())} / {int(far4.sum())}</div><div class="l">v4 errors over 5 km whose location has a gap above 180° ({len(g_hi)} of {len(a4)} locations have one)</div></div>
     <div class="key"><div class="v num">{g_lo.err_km.median():.1f} <small>vs {g_hi.err_km.median():.1f} km</small></div><div class="l">median v4 error with a gap up to 180° (largest {g_lo.err_km.max():.1f} km) vs above 180°</div></div>
     <div class="key"><div class="v num">{int((dpre < -0.5).sum())} / {int((dpre > 0.5).sum())}</div><div class="l">v4 events better / worse after removing high-residual stations (rule fixed beforehand: |residual| &gt; 1.5 s, ≥ 5 stations, gap ≤ 180°)</div></div>
@@ -284,11 +286,22 @@ def robust_section():
     <li><b>What to do with a flagged event:</b> report it with a "one-sided" flag, or locate it with more stations (association over a wider network, main §27) or with the envelope methods, rather than with fewer stations.</li>
     <li><b>Caveat.</b> Flags and rules are judged on the same 49 events the locator was tuned on; the gap is measured from the estimated location, which is itself off when the gap is large.</li>
   </ul></div>
-  <p class="tiny muted">Source: surfcat <code>scripts/esec_robust.py</code> → <code>data/esec_loc/robust/</code> (leave-one-out and the location reproduce section 19 exactly).</p>
+  <p class="tiny muted">Source: surfcat <code>scripts/esec_robust.py</code> → <code>data/esec_loc/robust/</code> (leave-one-out and the location reproduce section 19 exactly).</p>"""
+    return dict(h2=h2, lede=lede, body=body)
+
+
+
+def robust_section():
+    P = robust_parts()
+    return f"""
+<section id="robust">
+  <div class="head"><div class="eyebrow">4 · Station robustness</div>
+  <h2>{P["h2"]}</h2>
+  <p class="lede">{P["lede"]}</p></div>
+{P["body"]}
 </section>"""
 
-
-def summary_section():
+def summary_parts():
     H = pd.read_csv(os.path.join(SM, 'hist.csv'))
     I = pd.read_csv(os.path.join(SM, 'improve.csv')).set_index('estimate')
     Dg = pd.read_csv(os.path.join(SM, 'drainage.csv')).set_index('estimate')
@@ -334,12 +347,9 @@ def summary_section():
     ptable = ('<div class="tw"><table class="evt"><thead><tr><th>ESEC</th><th>Event</th>' + ''.join(f'<th class="r">{SLAB[c]}</th>' for c in cols)
               + '</tr></thead><tbody>' + ''.join(prow) + '</tbody></table></div>')
     om, asc, flt = Hs.loc['onset_median'], I.loc['assoc_a4'], I.loc['filtered_a4']
-    return f"""
-<section id="summary">
-  <div class="head"><div class="eyebrow">5 · Summary over the 49 events</div>
-  <h2>The median of the onset locations is the best single estimate; association helps a little, station filtering not at all; about half of the locations land in the ESEC point's drainage, because drainages meet at the summits</h2>
-  <p class="lede">Every location estimate on the 49 ESEC validation events, side by side: error distribution, how often association or station filtering beats the v4 location, and whether each estimate lands in the ESEC point's drainage and glacier (USGS HUC-12 / HUC-10 watersheds and named glaciers, as in main §25).</p></div>
-  <div class="keys">
+    h2 = f"""The median of the onset locations is the best single estimate; association helps a little, station filtering not at all; about half of the locations land in the ESEC point's drainage, because drainages meet at the summits"""
+    lede = f"""Every location estimate on the 49 ESEC validation events, side by side: error distribution, how often association or station filtering beats the v4 location, and whether each estimate lands in the ESEC point's drainage and glacier (USGS HUC-12 / HUC-10 watersheds and named glaciers, as in main §25)."""
+    body = f"""  <div class="keys">
     <div class="key"><div class="v num">{om['median']:.1f}<small>km</small></div><div class="l">median error of the median of the onset locations, {int(om.n)} events; {int(om.far5)} more than 5 km off (v4 alone: {Hs.loc['a4', 'median']:.1f} km, {int(Hs.loc['a4', 'far5'])} of {int(Hs.loc['a4', 'n'])})</div></div>
     <div class="key"><div class="v num">{int(asc.better)} / {int(asc.worse)}</div><div class="l">events where GaMMA association + relocation beats / loses to the v4 location ({int(asc.n_paired)} events; over 5 km {int(asc.far5_base)} → {int(asc.far5)})</div></div>
     <div class="key"><div class="v num">{int(flt.better)} / {int(flt.worse)}</div><div class="l">the same for residual-based station filtering (item 4): no net effect</div></div>
@@ -359,9 +369,20 @@ def summary_section():
     <li><b>Caveats.</b> The locator was tuned on these events; analyst picks cover 15 events and AmpLoc 24 (Rainier); association covers the {int(asc.n_paired)} events GaMMA found.</li>
   </ul></div>
   <details class="card"><summary><b>Per event: error (km) and drainage</b> <span class="small muted">S = same HUC-12 as the ESEC point, D / U = down- / upstream, O = other drainage; red &gt; 5 km, amber &gt; 3 km; sorted by the onset-median error</span></summary><div style="margin-top:10px">{ptable}</div></details>
-  <p class="tiny muted">Source: surfcat <code>scripts/esec_summary.py</code> → <code>data/esec_loc/summary/</code> (drainage from <code>scripts/esec_drainage.py</code>, association from <code>scripts/assoc_eval.py</code>).</p>
-</section>"""
+  <p class="tiny muted">Source: surfcat <code>scripts/esec_summary.py</code> → <code>data/esec_loc/summary/</code> (drainage from <code>scripts/esec_drainage.py</code>, association from <code>scripts/assoc_eval.py</code>).</p>"""
+    return dict(h2=h2, lede=lede, body=body)
 
+
+
+def summary_section():
+    P = summary_parts()
+    return f"""
+<section id="summary">
+  <div class="head"><div class="eyebrow">5 · Summary over the 49 events</div>
+  <h2>{P["h2"]}</h2>
+  <p class="lede">{P["lede"]}</p></div>
+{P["body"]}
+</section>"""
 
 def main():
     import esec_locate as L
@@ -485,13 +506,8 @@ def main():
 
     mm = md.groupby('method').grid_vs_own_km.median()
     flat = md[md.grid_vs_own_km > 1]
-    ramp_l = ['#fbe9e4', '#f3c4b8', '#e8977f', '#d4654a', '#ad3b28', '#7a2216']
-    ramp_d = ['#3a2520', '#5a3128', '#86402f', '#b85a40', '#e0866a', '#f6b9a6']
-    toks_l = ';'.join(f'--c-{k}:{v}' for k, v in MCOL.items()) + ';' + ';'.join(f'--h{i}:{c}' for i, c in enumerate(ramp_l))
-    dark = {'a4': '#f07ab0', 'a3': '#7ea6ee', 'analyst': '#e4e9e6', 'env_onset': '#6cc685', 'enveloc': '#e2b04f',
-            'env_peak': '#c49ae6', 'env_centroid': '#f0a064', 'amp_max': '#7ea6ee', 'sum': '#f0a064', 'product': '#c49ae6',
-            'mean': '#6f7c77', 'median': '#5cc2ad'}
-    toks_d = ';'.join(f'--c-{k}:{v}' for k, v in dark.items()) + ';' + ';'.join(f'--h{i}:{c}' for i, c in enumerate(ramp_d))
+    toks_l = ';'.join(f'--c-{k}:{v}' for k, v in MCOL.items()) + ';' + ';'.join(f'--h{i}:{c}' for i, c in enumerate(RAMP_L))
+    toks_d = ';'.join(f'--c-{k}:{v}' for k, v in DARK.items()) + ';' + ';'.join(f'--h{i}:{c}' for i, c in enumerate(RAMP_D))
     css = f"""
 <style>
 :root{{{toks_l}}}
