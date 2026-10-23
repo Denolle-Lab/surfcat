@@ -151,6 +151,218 @@ def cdf_svg(p, keys, labels=None):
     return ''.join(s)
 
 
+RB = os.path.join(D, 'robust')
+SM = os.path.join(D, 'summary')
+SLAB = {'a4': 'v4 picks', 'a3': 'v3 picks', 'analyst': 'analyst picks', 'env_onset': 'envelope onsets', 'enveloc': 'env-loc (XCOR)',
+        'amp_max': 'AmpLoc strongest window', 'env_peak': 'envelope peaks', 'env_centroid': 'envelope centroids',
+        'onset_median': 'median of onset locations (1)', 'filtered_a4': 'v4, residual-filtered (4)', 'assoc_a4': 'v4 + GaMMA, relocated (main §27)'}
+EST_ORDER = ['onset_median', 'analyst', 'amp_max', 'a4', 'filtered_a4', 'assoc_a4', 'a3', 'enveloc', 'env_onset', 'env_centroid', 'env_peak']
+BLAB = ['< 1', '1–2', '2–3', '3–5', '5–10', '> 10']
+REL = {'same': 'S', 'downstream': 'D', 'upstream': 'U', 'other drainage': 'O', 'no HUC': '?'}
+
+
+def km_cls(v):
+    return ' bad' if v > 5 else ' warn' if v > 3 else ''
+
+
+def scatter_gap(E):
+    """Error (log km) against the azimuthal gap seen from the location, v4 filled, v3 open."""
+    W, Hh, l, r, t, b = 760, 320, 52, 20, 14, 40
+    lo, hi = np.log10(0.1), np.log10(40)
+    X = lambda g: l + g / 360 * (W - l - r)  # noqa: E731
+    Y = lambda v: t + (1 - (np.log10(np.clip(v, 0.1, 40)) - lo) / (hi - lo)) * (Hh - t - b)  # noqa: E731
+    s = [f'<svg viewBox="0 0 {W} {Hh}" role="img" aria-label="Location error against azimuthal gap" style="width:100%;height:auto;font:11px var(--f-mono)">']
+    for g in range(0, 361, 45):
+        s.append(f'<line x1="{X(g):.1f}" x2="{X(g):.1f}" y1="{t}" y2="{Hh - b}" stroke="var(--line)"/>'
+                 f'<text x="{X(g):.1f}" y="{Hh - b + 16}" text-anchor="middle" fill="var(--muted)">{g}°</text>')
+    for v in (0.1, 0.3, 1, 3, 10, 30):
+        s.append(f'<line x1="{l}" x2="{W - r}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" stroke="var(--line)"/>'
+                 f'<text x="{l - 6}" y="{Y(v) + 4:.1f}" text-anchor="end" fill="var(--muted)">{v:g}</text>')
+    s.append(f'<line x1="{X(180):.1f}" x2="{X(180):.1f}" y1="{t}" y2="{Hh - b}" stroke="var(--muted)" stroke-dasharray="4 4"/>'
+             f'<line x1="{l}" x2="{W - r}" y1="{Y(5):.1f}" y2="{Y(5):.1f}" stroke="var(--muted)" stroke-dasharray="4 4"/>'
+             f'<text x="{X(180) + 6:.1f}" y="{t + 12}" fill="var(--muted)">gap 180°</text>'
+             f'<text x="{W - r - 4}" y="{Y(5) - 6:.1f}" text-anchor="end" fill="var(--muted)">5 km</text>'
+             f'<text x="{(l + W - r) / 2}" y="{Hh - 4}" text-anchor="middle" fill="var(--muted)">azimuthal gap seen from the location</text>'
+             f'<text x="14" y="{(t + Hh - b) / 2:.1f}" text-anchor="middle" fill="var(--muted)" transform="rotate(-90 14 {(t + Hh - b) / 2:.1f})">km from ESEC (log)</text>')
+    for m, filled in (('a3', False), ('a4', True)):
+        for q in E[E.method == m].itertuples():
+            fill = f'var(--c-{m})' if filled else 'var(--surface)'
+            s.append(f'<circle cx="{X(q.gap):.1f}" cy="{Y(q.err_km):.1f}" r="5" fill="{fill}" stroke="var(--c-{m})" stroke-width="{1.5 if filled else 2}">'
+                     f'<title>ESEC {q.eventid} {html.escape(str(q.name))}, {SLAB[m]}: {q.err_km:.1f} km, gap {q.gap:.0f}°, {q.n_sta} stations</title></circle>')
+    s.append('</svg>')
+    return ''.join(s)
+
+
+def hist_svg(H):
+    """One 100% bar per estimate, split by error band (sequential ramp: darker = farther)."""
+    rows = [H.set_index('estimate').loc[e] for e in EST_ORDER if e in set(H.estimate)]
+    W, rh, l, r, t = 760, 26, 250, 120, 30
+    Hh = t + rh * len(rows) + 10
+    s = [f'<svg viewBox="0 0 {W} {Hh}" role="img" aria-label="Share of events by location error band, per estimate" style="width:100%;height:auto;font:11px var(--f-mono)">']
+    x0, x1 = l, W - r
+    for i, lab in enumerate(BLAB):
+        s.append(f'<rect x="{x0 + i * 74}" y="4" width="12" height="12" rx="2" fill="var(--h{i})"/><text x="{x0 + i * 74 + 16}" y="14" fill="var(--muted)">{lab} km</text>')
+    for k, q in enumerate(rows):
+        y = t + k * rh
+        s.append(f'<text x="{l - 8}" y="{y + 15}" text-anchor="end" fill="var(--fg)">{SLAB[q.name]}</text>')
+        cum = 0.0
+        for i in range(6):
+            c = int(q[f'b{i}'])
+            w = (x1 - x0) * c / q.n
+            if w > 0:
+                s.append(f'<rect x="{x0 + (x1 - x0) * cum / q.n:.1f}" y="{y + 3}" width="{max(w - 1.5, 0.5):.1f}" height="{rh - 8}" fill="var(--h{i})">'
+                         f'<title>{SLAB[q.name]}: {c} of {int(q.n)} events {BLAB[i]} km</title></rect>')
+            cum += c
+        s.append(f'<text x="{x1 + 8}" y="{y + 15}" fill="var(--muted)">n {int(q.n)} · {q["median"]:.1f} km</text>')
+    s.append('</svg>')
+    return ''.join(s)
+
+
+def robust_section():
+    E = pd.read_csv(os.path.join(RB, 'events.csv'))
+    R = pd.read_csv(os.path.join(RB, 'rules.csv'))
+    S = pd.read_csv(os.path.join(RB, 'steps.csv')).sort_values(['eventid', 'method', 'step'])
+    S['gap_prev'] = S.groupby(['eventid', 'method']).gap.shift()
+    S['err_prev'] = S.groupby(['eventid', 'method']).err_km.shift()
+    st = S.dropna(subset=['gap_prev'])
+    cross = (st.gap > 180) & (st.gap_prev <= 180)
+    grow = (st.err_km - st.err_prev) > 1
+    a4 = E[E.method == 'a4']
+    far4 = a4.err_km > 5
+    flags = [('gap above 180°', lambda q: q.gap > 180), ('5 stations or fewer', lambda q: q.n_sta <= 5),
+             ('one station moves it > 5 km (leave-one-out)', lambda q: q.loo_max_shift > 5),
+             ('bootstrap 90th percentile > 5 km', lambda q: q.boot_90_km > 5)]
+    four = list(flags)
+    flags.append(('any of the four', lambda q: np.logical_or.reduce([f(q) for _, f in four])))
+    frows = ''
+    for name, f in flags:
+        for m in ('a4', 'a3'):
+            q = E[E.method == m]
+            fl = np.asarray(f(q), bool)
+            far = (q.err_km > 5).values
+            frows += (f'<tr><td>{name}</td><td>{SLAB[m]}</td><td class="r num">{int(fl.sum())} / {len(q)}</td>'
+                      f'<td class="r num">{int((fl & far).sum())} / {int(far.sum())}</td>'
+                      f'<td class="r num">{q.err_km[fl].median():.1f} / {q.err_km[~fl].median():.1f}</td>'
+                      f'<td class="r num">{q.err_km[~fl].max():.1f}</td></tr>')
+    ftable = ('<div class="tw"><table><thead><tr><th>Flag (no reference needed)</th><th>Picks</th><th class="r">Flagged</th><th class="r">Errors &gt; 5 km caught</th>'
+              '<th class="r">Median km, flagged / not</th><th class="r">Largest unflagged km</th></tr></thead><tbody>' + frows + '</tbody></table></div>')
+    rrows = ''
+    for m in ('a4', 'a3'):
+        q0 = E[E.method == m]
+        rrows += (f'<tr class="best"><td>{SLAB[m]}: section 19 location</td><td class="r num">{q0.err_km.median():.2f}</td><td class="r num">{int((q0.err_km > 5).sum())}</td>'
+                  f'<td class="r num">—</td><td class="r num">0</td></tr>')
+        for rule, q in R[R.method == m].groupby('rule', sort=False):
+            d = q.err_km - q.base_err
+            rrows += (f'<tr><td>{html.escape(rule)}</td><td class="r num">{q.err_km.median():.2f}</td><td class="r num">{int((q.err_km > 5).sum())}</td>'
+                      f'<td class="r num">{int((d < -0.5).sum())} / {int((d > 0.5).sum())}</td><td class="r num">{q.removed.mean():.1f}</td></tr>')
+        rrows += (f'<tr><td>best step on the path, chosen with ESEC (upper bound)</td><td class="r num">{q0.best_step_err.median():.2f}</td>'
+                  f'<td class="r num">{int((q0.best_step_err > 5).sum())}</td><td class="r num">—</td><td class="r num">—</td></tr>')
+    rtable = ('<div class="tw"><table><thead><tr><th>Stations removed by residual, until</th><th class="r">Median km</th><th class="r">&gt; 5 km</th>'
+              '<th class="r">Better / worse than the full set (&gt; 0.5 km)</th><th class="r">Stations removed (mean)</th></tr></thead><tbody>' + rrows + '</tbody></table></div>')
+    g_hi, g_lo = a4[a4.gap > 180], a4[a4.gap <= 180]
+    rule_pre = R[(R.method == 'a4') & (R.rule == '|res| > 1.5 s while >= 5 stations and gap <= 180 deg')]
+    dpre = rule_pre.err_km - rule_pre.base_err
+    return f"""
+<section id="robust">
+  <div class="head"><div class="eyebrow">4 · Station robustness</div>
+  <h2>The azimuthal gap, not the choice of stations, decides whether a pick location holds: every v4 error over 5 km has a gap above 180°, and removing stations does not fix it</h2>
+  <p class="lede">For every v4 and v3 location of section 19: the stations used and the azimuthal gap seen from the location itself; each station left out in turn; the 200-resample station bootstrap; and the station with the largest residual removed again and again until fewer than 4 consistent picks remain, tracking error, station count and gap at each step.</p></div>
+  <div class="keys">
+    <div class="key"><div class="v num">{int((far4 & (a4.gap > 180)).sum())} / {int(far4.sum())}</div><div class="l">v4 errors over 5 km whose location has a gap above 180° ({len(g_hi)} of {len(a4)} locations have one)</div></div>
+    <div class="key"><div class="v num">{g_lo.err_km.median():.1f} <small>vs {g_hi.err_km.median():.1f} km</small></div><div class="l">median v4 error with a gap up to 180° (largest {g_lo.err_km.max():.1f} km) vs above 180°</div></div>
+    <div class="key"><div class="v num">{int((dpre < -0.5).sum())} / {int((dpre > 0.5).sum())}</div><div class="l">v4 events better / worse after removing high-residual stations (rule fixed beforehand: |residual| &gt; 1.5 s, ≥ 5 stations, gap ≤ 180°)</div></div>
+    <div class="key"><div class="v num">{int((cross & grow).sum())} <small>of {int(cross.sum())}</small></div><div class="l">removals (v4 and v3 paths) that push the gap past 180° and grow the error by more than 1 km (other removals: {int((~cross & grow).sum())} of {int((~cross).sum())})</div></div>
+  </div>
+  <div class="card"><h3>Error against azimuthal gap</h3><p class="small muted" style="margin:6px 0 4px">One dot per location; filled = v4, open = v3. Hover for the event.</p>{scatter_gap(E)}</div>
+  <div class="card"><h3>Which reference-free flag catches the large errors</h3><p class="small muted" style="margin:6px 0 10px">Flags computed from the location alone; "caught" uses ESEC only to score them.</p>{ftable}</div>
+  <div class="card"><h3>Removing stations by residual</h3><p class="small muted" style="margin:6px 0 10px">Each rule walks the removal path (worst |residual| first) and stops when the worst residual falls below the cut, or before a step that would leave fewer than 5 stations or a gap above 180°.</p>{rtable}</div>
+  <div class="card"><h3>Findings</h3><ul class="f" style="margin-top:10px">
+    <li><b>The gap is the flag.</b> All {int(far4.sum())} v4 locations off by more than 5 km have a gap above 180°, so the stations sit on one side of the source and the distance along that side is unconstrained. With a gap up to 180° the largest v4 error is {g_lo.err_km.max():.1f} km. For v3 the gap catches {int(((E.method == 'a3') & (E.err_km > 5) & (E.gap > 180)).sum())} of {int(((E.method == 'a3') & (E.err_km > 5)).sum())}, and the four flags together catch all. The section 26 flag (speed on its 1.5 km/s floor, or one station moving the location more than 5 km) points the same way.</li>
+    <li><b>Dropping stations does not help.</b> No residual rule changes the median ({a4.err_km.median():.2f} km for v4) or the count over 5 km by more than one event, and even the best step on each path, chosen with the reference, leaves {int((a4.best_step_err > 5).sum())} v4 errors over 5 km. The large errors are a geometry problem plus a few mistimed picks (section 26), not one bad station to remove.</li>
+    <li><b>Removing a station can break the geometry.</b> When a removal pushes the gap past 180°, the error grows by more than 1 km in {int((cross & grow).sum())} of {int(cross.sum())} cases (median {(st[cross].err_km - st[cross].err_prev).median():+.1f} km), against {int((~cross & grow).sum())} of {int((~cross).sum())} other removals. So any station-dropping step should be refused when it would open the gap past 180°.</li>
+    <li><b>Leave-one-out and the bootstrap agree with the gap</b> but flag more locations ({int((a4.loo_max_shift > 5).sum())} and {int((a4.boot_90_km > 5).sum())} of {len(a4)} for v4, against {len(g_hi)} for the gap), and cost one relocation per station (leave-one-out) or 200 (bootstrap) per event, where the gap costs none.</li>
+    <li><b>What to do with a flagged event:</b> report it with a "one-sided" flag, or locate it with more stations (association over a wider network, main §27) or with the envelope methods, rather than with fewer stations.</li>
+    <li><b>Caveat.</b> Flags and rules are judged on the same 49 events the locator was tuned on; the gap is measured from the estimated location, which is itself off when the gap is large.</li>
+  </ul></div>
+  <p class="tiny muted">Source: surfcat <code>scripts/esec_robust.py</code> → <code>data/esec_loc/robust/</code> (leave-one-out and the location reproduce section 19 exactly).</p>
+</section>"""
+
+
+def summary_section():
+    H = pd.read_csv(os.path.join(SM, 'hist.csv'))
+    I = pd.read_csv(os.path.join(SM, 'improve.csv')).set_index('estimate')
+    Dg = pd.read_csv(os.path.join(SM, 'drainage.csv')).set_index('estimate')
+    DR = pd.read_csv(os.path.join(SM, 'drainage_rows.csv'))
+    Er = pd.read_csv(os.path.join(SM, 'errors.csv'))
+    ev = pd.read_csv(os.path.join(D, 'events.csv')).set_index('eventid')
+    Hs = H.set_index('estimate')
+    htable = ('<div class="tw"><table><thead><tr><th>Estimate</th><th class="r">Events</th><th class="r">Median km</th><th class="r">Within 3 km</th><th class="r">&gt; 5 km</th><th class="r">&gt; 10 km</th></tr></thead><tbody>'
+              + ''.join(f'<tr{" class=best" if e == "onset_median" else ""}><td>{SLAB[e]}</td><td class="r num">{int(Hs.loc[e, "n"])}</td><td class="r num">{Hs.loc[e, "median"]:.2f}</td>'
+                        f'<td class="r num">{Hs.loc[e, "w3"]:.0%}</td><td class="r num">{int(Hs.loc[e, "far5"])}</td><td class="r num">{int(Hs.loc[e, "far10"])}</td></tr>' for e in EST_ORDER if e in Hs.index)
+              + '</tbody></table></div>')
+    itable = ('<div class="tw"><table><thead><tr><th>Compared with the v4 location</th><th class="r">Events with both</th><th class="r">Better / worse (&gt; 0.5 km)</th>'
+              '<th class="r">Median change km</th><th class="r">&gt; 5 km: v4 → this</th></tr></thead><tbody>'
+              + ''.join(f'<tr><td>{SLAB[e]}</td><td class="r num">{int(I.loc[e, "n_paired"])}</td><td class="r num">{int(I.loc[e, "better"])} / {int(I.loc[e, "worse"])}</td>'
+                        f'<td class="r num">{I.loc[e, "med_change"]:+.2f}</td><td class="r num">{int(I.loc[e, "far5_base"])} → {int(I.loc[e, "far5"])}</td></tr>'
+                        for e in ('onset_median', 'assoc_a4', 'filtered_a4', 'enveloc', 'a3'))
+              + '</tbody></table></div>')
+    dtable = ('<div class="tw"><table><thead><tr><th>Estimate</th><th class="r">Events</th><th class="r">Same HUC-12</th><th class="r">Same river basin (HUC-10)</th>'
+              '<th class="r">Up / downstream</th><th class="r">Other drainage</th><th class="r">Same glacier</th></tr></thead><tbody>'
+              + ''.join(f'<tr{" class=best" if e == "onset_median" else ""}><td>{SLAB[e]}</td><td class="r num">{int(Dg.loc[e, "n"])}</td><td class="r num">{Dg.loc[e, "same"]:.0%}</td>'
+                        f'<td class="r num">{Dg.loc[e, "same_huc10"]:.0%}</td><td class="r num">{Dg.loc[e, "down"]:.0%}</td><td class="r num">{Dg.loc[e, "other"]:.0%}</td>'
+                        f'<td class="r num">{Dg.loc[e, "same_glacier"]:.0%} <span class="muted">of {int(Dg.loc[e, "n_glacier"])}</span></td></tr>' for e in EST_ORDER if e in Dg.index)
+              + '</tbody></table></div>')
+    DR['band'] = pd.cut(DR.dist_km, [0, 1, 2, 3, 5, 1e9], labels=['≤ 1', '1–2', '2–3', '3–5', '> 5'], include_lowest=True)
+    bd = DR.groupby('band', observed=True).relation.apply(lambda r: ((r == 'same').mean(), len(r)))
+    band_txt = ', '.join(f'{b} km {v[0]:.0%} (n {v[1]})' for b, v in bd.items())
+    # per-event: error + drainage relation for the main estimates
+    cols = ['a4', 'onset_median', 'assoc_a4', 'filtered_a4', 'amp_max', 'enveloc']
+    rel = DR.set_index(['eventid', 'estimate']).relation
+    W_ = Er.pivot_table(index='eventid', columns='estimate', values='err_km')
+    order = W_['onset_median'].sort_values(na_position='last').index
+    prow = []
+    for eid in order:
+        cells = ''
+        for c in cols:
+            v = W_.loc[eid, c] if c in W_.columns else np.nan
+            if pd.isna(v):
+                cells += '<td class="r muted">·</td>'
+            else:
+                rl = REL.get(rel.get((eid, c), 'no HUC'), '?')
+                cells += f'<td class="r num{km_cls(v)}">{v:.1f} <span class="muted">{rl}</span></td>'
+        prow.append(f'<tr><td class="num">{eid}</td><td>{html.escape(str(ev.loc[eid, "name"]))} <span class="muted">{html.escape(str(ev.loc[eid, "type"]))}</span></td>{cells}</tr>')
+    ptable = ('<div class="tw"><table class="evt"><thead><tr><th>ESEC</th><th>Event</th>' + ''.join(f'<th class="r">{SLAB[c]}</th>' for c in cols)
+              + '</tr></thead><tbody>' + ''.join(prow) + '</tbody></table></div>')
+    om, asc, flt = Hs.loc['onset_median'], I.loc['assoc_a4'], I.loc['filtered_a4']
+    return f"""
+<section id="summary">
+  <div class="head"><div class="eyebrow">5 · Summary over the 49 events</div>
+  <h2>The median of the onset locations is the best single estimate; association helps a little, station filtering not at all; about half of the locations land in the ESEC point's drainage, because drainages meet at the summits</h2>
+  <p class="lede">Every location estimate on the 49 ESEC validation events, side by side: error distribution, how often association or station filtering beats the v4 location, and whether each estimate lands in the ESEC point's drainage and glacier (USGS HUC-12 / HUC-10 watersheds and named glaciers, as in main §25).</p></div>
+  <div class="keys">
+    <div class="key"><div class="v num">{om['median']:.1f}<small>km</small></div><div class="l">median error of the median of the onset locations, {int(om.n)} events; {int(om.far5)} more than 5 km off (v4 alone: {Hs.loc['a4', 'median']:.1f} km, {int(Hs.loc['a4', 'far5'])} of {int(Hs.loc['a4', 'n'])})</div></div>
+    <div class="key"><div class="v num">{int(asc.better)} / {int(asc.worse)}</div><div class="l">events where GaMMA association + relocation beats / loses to the v4 location ({int(asc.n_paired)} events; over 5 km {int(asc.far5_base)} → {int(asc.far5)})</div></div>
+    <div class="key"><div class="v num">{int(flt.better)} / {int(flt.worse)}</div><div class="l">the same for residual-based station filtering (item 4): no net effect</div></div>
+    <div class="key"><div class="v num">{Dg.loc['onset_median', 'same']:.0%}</div><div class="l">of onset-median locations in the ESEC point's HUC-12 ({Dg.loc['onset_median', 'same_huc10']:.0%} in its river basin, {Dg.loc['onset_median', 'same_glacier']:.0%} on its glacier)</div></div>
+  </div>
+  <div class="card"><h3>Error distribution of every estimate</h3><p class="small muted" style="margin:6px 0 4px">Share of the events each estimate locates, by distance from the ESEC point; darker = farther. Hover a segment for the count.</p>{hist_svg(H)}</div>
+  <div class="card"><h3>The same, in numbers</h3><div style="margin-top:10px">{htable}</div></div>
+  <div class="card"><h3>Does association or station filtering help?</h3><div style="margin-top:10px">{itable}</div>
+      <p class="small muted" style="margin-top:8px">Association: v4 picks from continuous data grouped by GaMMA (main §27, its chosen setting), relocated with the section 19 locator; it uses only the picks that fit one source. Filtering: item 4's fixed rule.</p></div>
+  <div class="card"><h3>Glacier and drainage hit rate</h3><div style="margin-top:10px">{dtable}</div>
+      <p class="small muted" style="margin-top:8px">Same glacier counts only events whose ESEC point lies on or within 1 km of a named glacier. Share in the same HUC-12, all estimates pooled, by distance from the ESEC point: {band_txt}.</p></div>
+  <div class="card"><h3>Findings</h3><ul class="f" style="margin-top:10px">
+    <li><b>Best single estimate: the median of the onset locations</b> ({om['median']:.2f} km, {int(om.far5)} of {int(om.n)} over 5 km, {om['w3']:.0%} within 3 km). Analyst picks ({Hs.loc['analyst', 'median']:.2f} km, 15 events) and AmpLoc ({Hs.loc['amp_max', 'median']:.2f} km, Rainier only) are close; the strongest-radiation methods (envelope peak and centroid) are worst.</li>
+    <li><b>Association helps a little.</b> Grouping the continuous picks with GaMMA keeps only picks that fit one source: better than the v4 location in {int(asc.better)} events, worse in {int(asc.worse)}, and {int(asc.far5_base)} → {int(asc.far5)} errors over 5 km on the {int(asc.n_paired)} events it finds. The median barely moves ({asc.med_change:+.2f} km).</li>
+    <li><b>Station filtering does not.</b> {int(flt.better)} better, {int(flt.worse)} worse; the large errors come from one-sided station geometry (item 4).</li>
+    <li><b>Drainage hits follow the error.</b> Pooled over all estimates, a location in the same HUC-12 as the ESEC point is the rule within 1 km and the exception beyond 5 km ({band_txt.split(', ')[0]} … {band_txt.split(', ')[-1]}). Because the HUC-12s meet at the summits, where most ESEC points lie, even a 1–2 km error often crosses into the next drainage, so "same HUC-12" is a strict test near the summit. Glaciers are small and the hit rate is low for every estimate.</li>
+    <li><b>Caveats.</b> The locator was tuned on these events; analyst picks cover 15 events and AmpLoc 24 (Rainier); association covers the {int(asc.n_paired)} events GaMMA found.</li>
+  </ul></div>
+  <details class="card"><summary><b>Per event: error (km) and drainage</b> <span class="small muted">S = same HUC-12 as the ESEC point, D / U = down- / upstream, O = other drainage; red &gt; 5 km, amber &gt; 3 km; sorted by the onset-median error</span></summary><div style="margin-top:10px">{ptable}</div></details>
+  <p class="tiny muted">Source: surfcat <code>scripts/esec_summary.py</code> → <code>data/esec_loc/summary/</code> (drainage from <code>scripts/esec_drainage.py</code>, association from <code>scripts/assoc_eval.py</code>).</p>
+</section>"""
+
+
 def main():
     import esec_locate as L
     loc = pd.read_csv(os.path.join(CMB, 'locations.csv'))
@@ -273,11 +485,13 @@ def main():
 
     mm = md.groupby('method').grid_vs_own_km.median()
     flat = md[md.grid_vs_own_km > 1]
-    toks_l = ';'.join(f'--c-{k}:{v}' for k, v in MCOL.items())
+    ramp_l = ['#fbe9e4', '#f3c4b8', '#e8977f', '#d4654a', '#ad3b28', '#7a2216']
+    ramp_d = ['#3a2520', '#5a3128', '#86402f', '#b85a40', '#e0866a', '#f6b9a6']
+    toks_l = ';'.join(f'--c-{k}:{v}' for k, v in MCOL.items()) + ';' + ';'.join(f'--h{i}:{c}' for i, c in enumerate(ramp_l))
     dark = {'a4': '#f07ab0', 'a3': '#7ea6ee', 'analyst': '#e4e9e6', 'env_onset': '#6cc685', 'enveloc': '#e2b04f',
             'env_peak': '#c49ae6', 'env_centroid': '#f0a064', 'amp_max': '#7ea6ee', 'sum': '#f0a064', 'product': '#c49ae6',
             'mean': '#6f7c77', 'median': '#5cc2ad'}
-    toks_d = ';'.join(f'--c-{k}:{v}' for k, v in dark.items())
+    toks_d = ';'.join(f'--c-{k}:{v}' for k, v in dark.items()) + ';' + ';'.join(f'--h{i}:{c}' for i, c in enumerate(ramp_d))
     css = f"""
 <style>
 :root{{{toks_l}}}
@@ -294,9 +508,9 @@ ul.f{{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:8px;max
 </style>"""
     status = [('1', 'Combine onset-based locations: surfaces vs averaging', 'ok', 'done'),
               ('2', 'Group by measurement type: onset vs centroid', 'ok', 'done'),
-              ('3', 'Association on continuous data vs catalog', 'ok', 'done, main §27: six associators incl. PhaseLink, checked against Wes\'s catalog'),
-              ('4', 'Station robustness: leave-one-out, residual removal, azimuthal gap', 'no', 'not started'),
-              ('5', '49-event summary: error histograms, glacier / drainage hit rate', 'no', 'not started')]
+              ('3', 'Association on continuous data vs catalog', 'ok', 'done, main §27'),
+              ('4', 'Station robustness: leave-one-out, residual removal, azimuthal gap', 'ok', 'done'),
+              ('5', '49-event summary: error histograms, glacier / drainage hit rate', 'ok', 'done')]
     strip = ''.join(f'<div class="step"><b>{n} · {html.escape(t)}</b><span class="pill {c}">{s}</span></div>' for n, t, c, s in status)
 
     f1 = fig_surfaces(FIG1, [(MLAB[m], 'single', m) for m in ONSET] + [('onset sum', 'set', ('onset', 'sum')),
@@ -388,6 +602,8 @@ ul.f{{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:8px;max
   <details class="card"><summary><b>Per-event errors (km)</b> <span class="small muted">sorted by onset-median error; red &gt; 5 km, amber &gt; 3 km</span></summary><div style="margin-top:10px">{ev_table}</div></details>
   <p class="tiny muted">Source: surfcat <code>scripts/esec_combine.py</code> and <code>scripts/esec_xcor_surface.py</code> → <code>data/esec_loc/combine/</code>; page built by <code>docs/dash_src/loc2_build.py</code>.</p>
 </section>
+{robust_section()}
+{summary_section()}
 </div>"""
     open(OUTF, 'w').write(body)
     print(OUTF, f'{os.path.getsize(OUTF) / 1e6:.2f} MB')
